@@ -1,0 +1,47 @@
+name: Feature or design proposal
+description: Propose a change to this repository's behavior or design.
+title: "[Proposal]: "
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Android UI
+        - PRoot runtime
+        - Cross-component
+        - Repository tooling
+    validations:
+      required: true
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Problem or use case
+      description: Describe what the user or operator is trying to accomplish and the current gap.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Proposed outcome
+      description: Describe the behavior and the scope of this change.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance checks
+      description: Describe how to verify the outcome and which environments or conditions are needed.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints and open decisions
+      description: Record dependencies, compatibility requirements, and decisions still open.
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Link relevant issues, specifications, or implementation files.
