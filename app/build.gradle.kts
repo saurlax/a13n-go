@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.saurlax.a13ngo"
+    namespace = "com.saurlax.a13ngo"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.saurlax.a13ngo"
+        applicationId = "com.saurlax.a13ngo"
         minSdk = 30
         targetSdk = 37
         versionCode = 1

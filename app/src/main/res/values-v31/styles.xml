@@ -1,0 +1,6 @@
+<resources>
+    <style name="GoTheme" parent="GoBase">
+        <item name="android:windowSplashScreenBackground">@android:color/white</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/a13n_logo</item>
+    </style>
+</resources>

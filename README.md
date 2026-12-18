@@ -2,46 +2,48 @@
 
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84)](https://developer.android.com/about/versions/11)
 
-a13n Go is a native Kotlin prototype for running a13n on ARM64 Android devices.
-The first milestone tests whether a Linux shell can launch a child process under
-PRoot with target SDK 37. Python, Harness UI, OCI import and remote connections
-are planned.
+a13n Go runs [Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui)
+directly on your Android phone. Your agent can run shell commands, use Python,
+and work with files in a local Linux workspace. When you use a cloud model,
+the app sends model requests to your chosen provider.
 
 ## Getting started
 
-Use macOS with JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0,
-Platform Tools, and an ARM64 Android 11 or newer device with USB debugging
-enabled. Set `JAVA_HOME` and `ANDROID_HOME` and put `adb` on your PATH.
+1. Install the APK on an ARM64 device running Android 11 or later. To build
+   the APK yourself, see [Development](#development).
+2. Open **a13n Go** and stay online while the app downloads and installs
+   Harness UI and its dependencies. If installation fails, tap **Retry startup**.
+3. In **Set up Harness**, choose **API Key**, select your provider, and save
+   your key. Choose a model and finish workspace setup.
+4. Start a conversation and ask the agent to run `uname -sm`, `pwd`, and
+   `python --version` to check your workspace.
+
+## Running locally
+
+The app starts Harness UI on a private loopback port and opens it in Android
+WebView. You can disconnect your phone from the computer after installation.
+
+Shell commands run with the app's permissions. Use trusted projects and tools.
+Keep the app open during long tasks because Android may stop background
+processes. Clearing app storage deletes your local profile, conversations,
+workspace files, and installed packages.
+
+## Development
+
+On macOS, install JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0, and
+Platform Tools. Set `JAVA_HOME` and `ANDROID_HOME`, add `adb` to your PATH,
+and connect a device with USB or wireless debugging enabled.
 
 ```sh
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -W -n io.github.saurlax.a13ngo/.MainActivity
+adb shell am start -W -n com.saurlax.a13ngo/.MainActivity
 ```
 
-The app automatically runs the probe. A successful run displays `PASS`,
-`aarch64` and `child-ok`. Tap **Run Linux probe** to repeat it. The output
-is also available through `adb logcat -d -s A13nProbe:I`.
-
-## Runtime
+Run `./gradlew :app:lintDebug` to check the Android project.
 
 Gradle runs [prepare-runtime.sh](scripts/prepare-runtime.sh) to download and
-verify pinned Termux and Debian packages using curl, shasum and macOS tar.
-The build caches them under `.runtime/`. The APK contains PRoot, its matching
-loader and support libraries in the native library directory. The app copies
-Debian's static BusyBox into a private root filesystem and runs a fixed shell
-command. PRoot shares the app's Android permissions. Use only trusted code.
-
-## Development
-
-| Command | Purpose |
-| --- | --- |
-| `./gradlew :app:assembleDebug` | Build the debug APK |
-| `./gradlew :app:lintDebug` | Run Android lint |
-
-## Technical references
-
-- [Runtime probe](app/src/main/java/io/github/saurlax/a13ngo/RuntimeProbe.kt)
-- [Termux PRoot](https://github.com/termux/proot)
-- [Termux Play Store loader packaging](https://github.com/termux-play-store/termux-apps/blob/dd9cbcd6a10d0d84906067f9fd16cf9872503b08/termux-app/build.gradle.kts#L184-L189)
-- [Debian BusyBox](https://packages.debian.org/trixie/busybox-static)
+verify the bundled runtime. [LocalRuntime](app/src/main/java/com/saurlax/a13ngo/LocalRuntime.kt)
+unpacks it into private app storage and mounts a persistent home at `/root`.
+The [launcher](app/src/main/assets/start.py) installs Harness UI on the device
+and starts the server with a fresh key on each launch.

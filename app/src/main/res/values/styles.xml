@@ -1,0 +1,11 @@
+<resources>
+    <style name="GoBase" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#4F46E5</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <style name="GoTheme" parent="GoBase" />
+</resources>

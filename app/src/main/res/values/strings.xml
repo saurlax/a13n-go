@@ -1,6 +1,11 @@
 <resources>
-    <string name="app_name">a13n Go</string>
-    <string name="runtime">PRoot  /  ARM64  •  API %1$d  •  Target %2$d</string>
-    <string name="run_probe">Run Linux probe</string>
-    <string name="starting">Starting BusyBox shell…</string>
+    <string name="app_name" translatable="false">a13n Go</string>
+    <string name="retry">Retry startup</string>
+    <string name="starting">Preparing runtime…</string>
+    <string name="checking">Checking dependencies…</string>
+    <string name="downloading">Downloading dependencies…</string>
+    <string name="installing">Installing dependencies…</string>
+    <string name="launching">Starting Harness UI…</string>
+    <string name="connecting">Connecting to local server…</string>
+    <string name="opening">Opening Harness UI…</string>
 </resources>

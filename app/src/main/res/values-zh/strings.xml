@@ -1,0 +1,10 @@
+<resources>
+    <string name="retry">重试</string>
+    <string name="starting">正在准备运行环境…</string>
+    <string name="checking">正在检查依赖…</string>
+    <string name="downloading">正在下载依赖…</string>
+    <string name="installing">正在安装依赖…</string>
+    <string name="launching">正在启动 Harness UI…</string>
+    <string name="connecting">正在连接本地服务…</string>
+    <string name="opening">正在打开 Harness UI…</string>
+</resources>
