@@ -20,34 +20,47 @@ the app sends model requests to your chosen provider.
 
 ## Live Mobile
 
-Enable **a13n Go Live Mobile** in Android accessibility settings. Open
-**Mobile** in the sidebar, select an API-key model such as OpenAI Realtime
-in the list and tap **Connect**. Add a realtime model in HUI settings if
-the list is empty. Type a task such as “Open Clock, inspect the Stopwatch
-tab without starting it, then return.” Include the package name if known.
-**End**, leaving the page or the three-minute timeout ends the Live session.
-Regular owner chats can also use the phone tools.
+Open **Mobile** in the sidebar. Tap the model name to choose a realtime
+model or turn on **Play spoken replies**. Playback defaults to off each
+time the page opens. Add a realtime model in HUI settings if the list is empty.
 
-For spoken conversation, tap **Voice** instead of **Connect**. Confirm the
-native prompt and allow microphone access and notifications. Audio goes to
-the selected realtime model even while another app is in front. Replies
-play through Android media output. The rightmost capsule button pauses phone
-actions and mutes the microphone. Resume restores the previous microphone
-state. Use **Mute** in Go to silence only your input. Expand the capsule to
-reveal the red square, which stops sharing and ends voice.
-Returning to Go keeps voice active. End voice from the notification, the
-Live page or the capsule's red square. Turning the screen off ends voice.
-Use headphones if the microphone picks up the model's speech.
+Tap **Start Live Mobile**. If prompted, enable **a13n Go** in Android
+accessibility settings and return to Go. Confirm cross-app control and
+allow microphone access, notifications and screen sharing. Go returns to
+Home and shows a listening capsule. Try “Open Clock and switch to Stopwatch.”
 
-Approve only apps whose visible text you are willing to send to the model
-and save in chat. Choose **Control** for automatic navigation and typing or
-**Guide** for read-only help. Control asks before sensitive or unrecognized
-buttons. Android control labels can be misleading, so supervise the session.
-Touch the app or tap the pause icon to take over. Tap play to resume.
-Expand to review an action and tap the check mark to approve it. Long
-labels scroll automatically. Tap the text to expand both lines and tap
+The microphone stays active across apps. The selected model can read
+visible controls and request individual screenshots for visual details.
+Live access follows the foreground, including Home, Settings and Go itself.
+If an app fails to appear, the assistant can inspect the current screen
+and request a tap on a visible launcher icon.
+Ask to go Home to return to the launcher while keeping Live active.
+Live can use system navigation, open notifications and quick settings,
+and use gestures such as double tap, long press, drag and pinch on a fresh
+screenshot. Available system actions depend on your device and Android version.
+
+Go does not record video or upload frames on a timer. Screenshots can
+include notifications and private information. Stop before opening
+sensitive content. The capsule shows tool activity and a short reply.
+
+Expand the capsule and tap the red square to stop. You can also stop from
+the notification or **Mobile** page. Locking the screen ends the session.
+Go sets no fixed session duration. Providers may limit or charge for usage.
+
+Live Mobile runs taps and text entry directly after session consent.
+The model is instructed to ask before sensitive actions or when your intent
+is unclear. This depends on model behavior. Answer by voice. With spoken
+replies off, read the question in the capsule.
+
+In ordinary owner chats, choose Control or read-only Guide at the first
+app launch. Ordinary Control still requires capsule approval for sensitive
+or unfamiliar controls. Expand and tap the check mark to approve.
+
+Both grants apply across apps for the current run.
+Touch the app or tap pause to take over. Tap play to resume.
+Long labels scroll automatically. Tap the text to expand both lines and tap
 again to collapse. Drag the capsule from the top center to dock it along
-either side, in a corner or at the bottom center. Sharing expires after two minutes.
+either side, in a corner or at the bottom center.
 
 ## Running locally
 

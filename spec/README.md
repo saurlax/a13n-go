@@ -7,14 +7,14 @@ lifetime. Adding a module does not extend another module's authority.
 
 | Module | Contract | Owner of user authorization |
 | --- | --- | --- |
-| `live_mobile` | [Live Mobile](live-mobile.md) | Android accessibility service |
+| `live_mobile` | [Live Mobile](live-mobile.md) | Android accessibility service and per-session microphone and screen sharing consent |
 
 The APK supplies the manifest and Python modules to the local HUI process.
 Changes take effect on runtime restart. Disabling the App or its Harness
 contribution removes its tools from new runs. The host owns attachment capture
 and continuation compatibility.
 
-The plugin also exposes an owner-only Live Mobile page through HUI.
+The plugin also exposes an owner-only Mobile page through HUI.
 Its WebSocket carries model input and session events. The Python backend uses the native bridge for tool calls and a dedicated
 voice connection.
 
