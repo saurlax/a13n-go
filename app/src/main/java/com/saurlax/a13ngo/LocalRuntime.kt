@@ -29,6 +29,9 @@ class LocalRuntime(private val context: Activity) {
 
     private val mobile = MobileModule(context)
 
+    fun onScreenPermission(code: Int, result: Int, data: android.content.Intent?) =
+        mobile.voice.onScreenPermission(code, result, data)
+
     fun onVoicePermission(code: Int) = mobile.voice.onPermission(code)
 
     fun stop() {

@@ -231,9 +231,12 @@ internal class CapsuleWindow(
         dock(area, animate = true)
     }
 
+    var injectedTouches = 0
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-            pause()
+            // Accessibility dispatch also produces outside touches. Physical devices keep takeover.
+            if (injectedTouches > 0 && event.deviceId <= 0) injectedTouches-- else pause()
             return true
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {

@@ -1,0 +1,122 @@
+package com.saurlax.a13ngo.mobile
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityService.*
+import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.GestureDescription.StrokeDescription
+import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.Rect
+import android.os.Build
+import android.util.Size
+import android.view.ViewConfiguration
+import kotlin.math.roundToInt
+import org.json.JSONObject
+
+// Keep system actions separate from launch intents and accessibility node IDs.
+@Suppress("DEPRECATION")
+internal fun systemAction(key: String): Int? = when (key) {
+    "back" -> GLOBAL_ACTION_BACK
+    "recents" -> GLOBAL_ACTION_RECENTS
+    "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+    "quick_settings" -> GLOBAL_ACTION_QUICK_SETTINGS
+    "split_screen" -> GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN
+    "all_apps" -> if (Build.VERSION.SDK_INT >= 31) GLOBAL_ACTION_ACCESSIBILITY_ALL_APPS else null
+    "dismiss_shade" -> if (Build.VERSION.SDK_INT >= 31) GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE else null
+    "up" -> if (Build.VERSION.SDK_INT >= 33) GLOBAL_ACTION_DPAD_UP else null
+    "down" -> if (Build.VERSION.SDK_INT >= 33) GLOBAL_ACTION_DPAD_DOWN else null
+    "left" -> if (Build.VERSION.SDK_INT >= 33) GLOBAL_ACTION_DPAD_LEFT else null
+    "right" -> if (Build.VERSION.SDK_INT >= 33) GLOBAL_ACTION_DPAD_RIGHT else null
+    "select" -> if (Build.VERSION.SDK_INT >= 33) GLOBAL_ACTION_DPAD_CENTER else null
+    "menu" -> if (Build.VERSION.SDK_INT >= 36) GLOBAL_ACTION_MENU else null
+    "media_play_pause" -> if (Build.VERSION.SDK_INT >= 36) GLOBAL_ACTION_MEDIA_PLAY_PAUSE else null
+    else -> null
+}
+
+internal data class GestureFrame(val pkg: String?, val window: Int?, val bounds: Rect, val rotation: Int) {
+    val imageSize: Size
+        get() {
+            val scale = minOf(1f, 1280f / maxOf(bounds.width(), bounds.height()))
+            return Size((bounds.width() * scale).roundToInt(), (bounds.height() * scale).roundToInt())
+        }
+}
+
+internal class MobileGesture(
+    private val host: MobileService,
+    private val capsule: MobileCapsule,
+    private val frame: GestureFrame,
+    private val current: () -> Boolean,
+    private val finish: (Boolean) -> Unit,
+) {
+    private fun point(args: JSONObject, x: String, y: String): PointF? {
+        val u = args.optInt(x, -1)
+        val v = args.optInt(y, -1)
+        val image = frame.imageSize
+        if (u !in 0 until image.width || v !in 0 until image.height) return null
+        return PointF(u.toFloat() * frame.bounds.width() / image.width, v.toFloat() * frame.bounds.height() / image.height)
+    }
+
+    private fun path(from: PointF, to: PointF? = null) = Path().apply {
+        moveTo(from.x, from.y)
+        if (to != null) lineTo(to.x, to.y)
+    }
+
+    fun start(args: JSONObject) {
+        val first = point(args, "x", "y") ?: return finish(false)
+        val kind = args.optString("kind")
+        val hold = ViewConfiguration.getLongPressTimeout() + 150L
+        val builder = GestureDescription.Builder()
+        fun stroke(from: PointF, to: PointF? = null, duration: Long = 60, delay: Long = 0) {
+            builder.addStroke(StrokeDescription(path(from, to), delay, duration))
+        }
+        if (capsule.covers(first)) return finish(false)
+        when (kind) {
+            "tap" -> stroke(first)
+            "double_tap" -> {
+                stroke(first)
+                stroke(first, delay = 150)
+            }
+            "long_press" -> stroke(first, duration = hold)
+            else -> {
+                val last = point(args, "end_x", "end_y") ?: return finish(false)
+                if (first == last || capsule.covers(last)) return finish(false)
+                when (kind) {
+                    "swipe" -> stroke(first, last, 320)
+                    "drag" -> {
+                        val press = StrokeDescription(path(first), 0, hold, true)
+                        builder.addStroke(press)
+                        val move = press.continueStroke(path(first, last), 0, 550, false)
+                        return dispatch(builder.build(), GestureDescription.Builder().addStroke(move).build())
+                    }
+                    "zoom_in", "zoom_out" -> {
+                        val a = PointF(first.x * .6f + last.x * .4f, first.y * .6f + last.y * .4f)
+                        val b = PointF(first.x * .4f + last.x * .6f, first.y * .4f + last.y * .6f)
+                        if (capsule.covers(a) || capsule.covers(b)) return finish(false)
+                        if (kind == "zoom_in") {
+                            stroke(a, first, 400)
+                            stroke(b, last, 400)
+                        } else {
+                            stroke(first, a, 400)
+                            stroke(last, b, 400)
+                        }
+                    }
+                    else -> return finish(false)
+                }
+            }
+        }
+        dispatch(builder.build())
+    }
+
+    private fun dispatch(gesture: GestureDescription, continuation: GestureDescription? = null) {
+        val callback = object : AccessibilityService.GestureResultCallback() {
+            override fun onCompleted(description: GestureDescription) {
+                if (continuation == null) finish(true)
+                else if (current()) dispatch(continuation)
+                else finish(false)
+            }
+
+            override fun onCancelled(description: GestureDescription) = finish(false)
+        }
+        if (!host.dispatchGesture(gesture, callback, null)) finish(false)
+    }
+}

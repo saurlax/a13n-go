@@ -15,6 +15,8 @@ import android.content.*
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.content.pm.ServiceInfo
 import android.net.LocalSocket
+import android.media.projection.MediaProjectionConfig
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import com.saurlax.a13ngo.R
 import org.json.JSONObject
@@ -22,7 +24,11 @@ import org.json.JSONObject
 private const val NOTICE = 42
 private const val CHANNEL = "live_voice"
 
-internal class VoiceController(private val activity: Activity) {
+internal class VoiceController(
+    private val activity: Activity,
+    private val ready: (VoiceSession) -> Unit,
+    private val ended: (String) -> Unit,
+) {
     var current: VoiceSession? = null
         private set
     private var dialog: AlertDialog? = null
@@ -33,11 +39,12 @@ internal class VoiceController(private val activity: Activity) {
         val output = request.optInt("output")
         val run = request.optString("run")
         if (current != null || !activity.hasWindowFocus() || activity.isDestroyed || run.isBlank() ||
-            input !in 8000..48000 || output !in 8000..48000) {
+            input !in 8000..48000 || (output != 0 && output !in 8000..48000)) {
             peer.close()
             return
         }
-        val session = VoiceSession(run, peer, input, output) {
+        val session = VoiceSession(run, peer, input, output, ready) {
+            ended(run)
             current = null
             dialog?.dismiss()
             dialog = null
@@ -71,9 +78,29 @@ internal class VoiceController(private val activity: Activity) {
             session.stop()
             return
         }
+        val projection = activity.getSystemService(MediaProjectionManager::class.java)
+        val consent = if (Build.VERSION.SDK_INT >= 34) {
+            projection.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else projection.createScreenCaptureIntent()
+        try {
+            activity.startActivityForResult(consent, permissionCode)
+        } catch (_: ActivityNotFoundException) {
+            session.stop()
+        }
+    }
+
+    fun onScreenPermission(code: Int, result: Int, data: Intent?) {
+        val session = current ?: return
+        if (code != permissionCode) return
+        if (result != Activity.RESULT_OK || data == null || MobileService.current == null ||
+            activity.isFinishing || activity.isDestroyed || VoiceService.pending != null) {
+            session.stop()
+            return
+        }
         VoiceService.pending = session
         try {
-            activity.startForegroundService(Intent(activity, VoiceService::class.java).setAction(session.id))
+            activity.startForegroundService(Intent(activity, VoiceService::class.java)
+                .setAction(session.id).putExtra("projection", data))
         } catch (_: IllegalStateException) {
             session.stop()
         } catch (_: SecurityException) {
@@ -117,7 +144,7 @@ class VoiceService : Service() {
         val session = pending
         if (session == null) stopSelf()
         else if (intent?.action == "end-" + session.id) session.stop()
-        else if (intent?.action == session.id) {
+        else if (intent?.action == session.id && active == null) {
             active = session
             session.onStop = {
                 active = null
@@ -125,7 +152,18 @@ class VoiceService : Service() {
                 stopSelf()
             }
             try {
-                startForeground(NOTICE, notice(session), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                startForeground(NOTICE, notice(session), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+                @Suppress("DEPRECATION")
+                val consent = intent.getParcelableExtra<Intent>("projection")
+                val projection = consent?.let {
+                    getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, it)
+                }
+                if (projection == null) {
+                    session.stop()
+                    return START_NOT_STICKY
+                }
+                session.screen = ScreenCapture(projection, session::stop)
                 session.update = { getSystemService(NotificationManager::class.java).notify(NOTICE, notice(session)) }
                 if (getSystemService(KeyguardManager::class.java).isDeviceLocked ||
                     !getSystemService(PowerManager::class.java).isInteractive) session.stop()

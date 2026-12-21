@@ -6,9 +6,11 @@ import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -26,22 +28,54 @@ private fun Reply.accept(accepted: Boolean) = complete(JSONObject().put("accepte
 
 // All state transitions, including approval callbacks, run on the main thread.
 class MobileModule(private val activity: Activity) {
-    internal val voice = VoiceController(activity)
+    internal val voice = VoiceController(activity, ::beginLive) { run ->
+        if (audio?.run == run) close()
+    }
+
+    private fun beginLive(session: VoiceSession) {
+        val host = MobileService.current
+        if (!unlocked() || host == null || owner != null || host.session != null) {
+            session.stop()
+            return
+        }
+        owner = session.run
+        service = host
+        host.session = this
+        activity.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        mode = R.string.mobile_control
+        audio = session
+        session.onReply = { text ->
+            if (active() && !paused && pending == null) bar?.reply(mode, text)
+        }
+        try {
+            bar = MobileCapsule(activity, host, ::pause, session::stop)
+            if (!host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
+                session.stop()
+                return
+            }
+            checkNotNull(bar).switchApp(activity.getString(R.string.mobile_name), mode)
+            checkNotNull(bar).show(mode, summary = activity.getString(R.string.voice_listening))
+        } catch (_: SecurityException) {
+            session.stop()
+        } catch (_: WindowManager.BadTokenException) {
+            session.stop()
+        }
+    }
 
     fun shutdown() {
         voice.stop()
         close()
     }
 
-    private val main = Handler(Looper.getMainLooper())
     private val nodes = MobileNodes()
+    private var frame: GestureFrame? = null
     private var owner: String? = null
     private var pkg = ""
     private var mode = R.string.mobile_control
     private var paused = false
     private var audio: VoiceSession? = null
     private var waiting: (() -> Unit)? = null
-    private var expires = 0L
+    private val main = Handler(Looper.getMainLooper())
     private var service: MobileService? = null
     private var dialog: AlertDialog? = null
     private var pending: Reply? = null
@@ -53,13 +87,32 @@ class MobileModule(private val activity: Activity) {
     private fun unlocked() = activity.getSystemService(PowerManager::class.java).isInteractive &&
         !activity.getSystemService(KeyguardManager::class.java).isDeviceLocked
 
-    private fun active() = unlocked() && SystemClock.elapsedRealtime() < expires &&
+    private fun active() = unlocked() && bar != null &&
         service != null && service === MobileService.current
 
     fun handle(request: JSONObject, result: Reply) {
         val run = request.optString("run")
         val method = request.optString("method")
         val args = request.optJSONObject("args") ?: JSONObject()
+        if (method == "accessibility") {
+            result.complete(JSONObject().put("enabled", MobileService.current != null))
+            return
+        }
+        if (method == "accessibility_settings") {
+            if (!unlocked() || !activity.hasWindowFocus() || activity.isFinishing || activity.isDestroyed) {
+                result.fail("Bring a13n Go to the foreground")
+                return
+            }
+            try {
+                activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                result.accept(true)
+            } catch (_: ActivityNotFoundException) {
+                result.fail("Accessibility settings unavailable")
+            } catch (_: SecurityException) {
+                result.fail("Android denied opening settings")
+            }
+            return
+        }
         if (run.isBlank()) {
             result.fail("Missing run")
             return
@@ -67,6 +120,10 @@ class MobileModule(private val activity: Activity) {
         if (method == "stop") {
             if (run == owner) close()
             result.accept(true)
+            return
+        }
+        if (owner == null && voice.current != null) {
+            result.fail("Live Mobile is starting. Wait for permission.")
             return
         }
         if (method == "open" && owner == null) {
@@ -80,23 +137,122 @@ class MobileModule(private val activity: Activity) {
         if (paused) {
             pending = result
             waiting = {
-                if (method == "snapshot") handle(request, result)
+                if (method == "snapshot" || method == "screenshot") handle(request, result)
                 else result.fail("User took over. Discard the old action and take a new snapshot.")
             }
             return
         }
         val host = checkNotNull(service)
+        val previous = frame
+        if (method != "snapshot") frame = null
+        if (audio != null) {
+            val action = systemAction(method)
+            if (action != null) {
+                nodes.clear()
+                if (host.performGlobalAction(action)) result.accept(true)
+                else result.fail("Android did not accept this system action. Check the screen before continuing.")
+                return
+            }
+        }
+        if (method == "open") {
+            val target = args.optString("package")
+            val info = launcher(target)
+            if (info == null) result.fail("No external launcher for that package")
+            else launch(host, info, result)
+            return
+        }
+        if (method == "home" && audio != null) {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val target = activity.packageManager.resolveActivity(home, 0)?.activityInfo?.packageName
+            val label = activity.getString(R.string.mobile_home)
+            navigate(host, target, label, result) {
+                host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            }
+            return
+        }
         if (method == "return_to_go") {
-            close()
+            nodes.clear()
             host.startActivity(Intent(host, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            pkg = activity.packageName
+            checkNotNull(bar).switchApp(activity.getString(R.string.app_name), mode)
             result.accept(true)
             return
         }
         val root = host.rootInActiveWindow
-        if (root == null || root.packageName != pkg) {
+        val foreground = root?.packageName?.toString()
+        val live = audio
+        if (method == "gesture" && live != null) {
+            if (previous == null || previous != gestureFrame(host)) {
+                result.fail("Take a fresh mobile_screenshot before a gesture.")
+                return
+            }
             nodes.clear()
-            result.fail("Shared app is not foreground. Check the screen before requesting a snapshot.")
+            pending = result
+            val capsule = checkNotNull(bar)
+            capsule.expectTouches(if (args.optString("kind") == "double_tap") 2 else 1)
+            MobileGesture(host, capsule, previous, {
+                active() && !paused && pending === result && !result.isDone && previous == gestureFrame(host)
+            }) { completed ->
+                capsule.expectTouches(0)
+                if (pending === result && !paused) {
+                    pending = null
+                    if (completed) result.accept(true)
+                    else result.fail("Gesture rejected or interrupted. Check the screen and avoid the capsule.")
+                }
+            }.start(args)
             return
+        }
+        if (method == "screenshot") {
+            val screen = live?.screen
+            if (screen == null) {
+                result.fail("Screen sharing unavailable")
+                return
+            }
+            // MediaProjection can see a frame even when accessibility has no active root.
+            if (foreground != pkg) followLiveWindow(foreground)
+            pending = result
+            checkNotNull(bar).show(mode, summary = activity.getString(R.string.mobile_read))
+            val before = gestureFrame(host)
+            val size = before.imageSize
+            screen.capture(size, activity.resources.displayMetrics.densityDpi) { jpeg ->
+                if (pending !== result || paused) return@capture
+                pending = null
+                if (jpeg == null || !active() || audio !== live) {
+                    result.fail("Screen unavailable")
+                    return@capture
+                }
+                val current = gestureFrame(host)
+                if (before == current) frame = current
+                val after = current.pkg
+                val observed = foreground?.takeIf { it == after } ?: "unknown"
+                if (after != pkg) followLiveWindow(after)
+                result.complete(JSONObject().put("package", observed).put("jpeg", jpeg)
+                    .put("width", size.width).put("height", size.height))
+            }
+            return
+        }
+        if (root == null || foreground == null || (live == null && foreground == activity.packageName)) {
+            nodes.clear()
+            result.fail(if (live != null) "No accessibility tree. Use mobile_screenshot to inspect the screen."
+                else "No external app in the foreground. Use mobile_open_app.")
+            return
+        }
+        if (foreground != pkg) {
+            nodes.clear()
+            if (method != "snapshot") {
+                result.fail("Foreground changed. Take a fresh snapshot before acting.")
+                return
+            }
+            if (live != null) followLiveWindow(foreground)
+            else {
+                val info = launcher(foreground)
+                if (info == null) {
+                    result.fail("No external launcher for the foreground app")
+                    return
+                }
+                pkg = foreground
+                checkNotNull(bar).switchApp(info.loadLabel(activity.packageManager), mode)
+            }
         }
         if (method == "snapshot") {
             checkNotNull(bar).show(mode, summary = activity.getString(R.string.mobile_read))
@@ -132,14 +288,35 @@ class MobileModule(private val activity: Activity) {
                 result.accept(accepted)
             } else close()
         }
-        if (input.confirm) checkNotNull(bar).show(mode, input, approve = ::dispatch)
+        if (live == null && input.confirm) checkNotNull(bar).show(mode, input, approve = ::dispatch)
         else dispatch()
+    }
+
+    private fun gestureFrame(host: MobileService): GestureFrame {
+        val root = host.rootInActiveWindow
+        return GestureFrame(root?.packageName?.toString(), root?.windowId,
+            activity.windowManager.maximumWindowMetrics.bounds, activity.display?.rotation ?: 0)
+    }
+
+    private fun followLiveWindow(foreground: String?) {
+        nodes.clear()
+        pkg = foreground.orEmpty()
+        val label = if (foreground == null) activity.getString(R.string.mobile_name)
+        else try {
+            val manager = activity.packageManager
+            manager.getApplicationLabel(manager.getApplicationInfo(foreground, 0))
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            foreground
+        }
+        checkNotNull(bar).switchApp(label, mode)
     }
 
     private fun pause() {
         if (paused || !active()) return
         paused = true
+        frame = null
         audio?.pauseInput()
+        audio?.screen?.cancel()
         nodes.clear()
         // Never replay an input that was pending when the user took over.
         pending?.let { reply ->
@@ -157,6 +334,83 @@ class MobileModule(private val activity: Activity) {
         waiting = null
         pending = null
         next?.invoke()
+    }
+
+    private fun launcher(target: String): ActivityInfo? {
+        if (target.isBlank() || target == activity.packageName) return null
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(target)
+        return activity.packageManager.resolveActivity(intent, 0)?.activityInfo
+            ?.takeIf { it.exported && it.packageName == target }
+    }
+
+    private fun launch(host: MobileService, info: ActivityInfo, result: Reply) {
+        val target = info.packageName
+        val label = info.loadLabel(activity.packageManager)
+        val intent = Intent.makeMainActivity(ComponentName(target, info.name))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        navigate(host, target, label, result) {
+            host.startActivity(intent)
+            true
+        }
+    }
+
+    private fun navigate(
+        host: MobileService, target: String?, label: CharSequence, result: Reply, start: () -> Boolean,
+    ) {
+        val firstLaunch = pending === result
+        nodes.clear()
+        pending = result
+        val capsule = checkNotNull(bar)
+        fun failed(reason: String) {
+            pending = null
+            if (audio != null) followLiveWindow(host.rootInActiveWindow?.packageName?.toString())
+            else {
+                pkg = ""
+                capsule.switchApp(activity.getString(R.string.mobile_name), mode)
+            }
+            capsule.show(mode, summary = activity.getString(R.string.mobile_open_failed, label))
+            result.fail(reason)
+            if (audio == null && firstLaunch) close()
+        }
+        try {
+            if (!start()) {
+                failed("Android rejected the navigation request")
+                return
+            }
+        } catch (_: ActivityNotFoundException) {
+            failed("App unavailable")
+            return
+        } catch (_: SecurityException) {
+            failed("Android denied the app launch")
+            return
+        }
+
+        // Android may silently ignore a background launch. Never resend the intent.
+        capsule.show(mode, summary = activity.getString(R.string.mobile_opening, label))
+        val deadline = SystemClock.uptimeMillis() + 4000
+        fun verify() {
+            if (pending !== result || paused || result.isDone) return
+            if (!active()) {
+                close()
+                return
+            }
+            val foreground = host.rootInActiveWindow?.packageName?.toString()
+            when {
+                target != null && foreground == target -> {
+                    pending = null
+                    pkg = target
+                    capsule.switchApp(label, mode)
+                    result.complete(JSONObject().put("accepted", true).put("package", target).put("mode",
+                        if (mode == R.string.mobile_control) "control" else "guide"))
+                }
+                SystemClock.uptimeMillis() >= deadline -> failed(
+                    "Could not verify ${target ?: "Home"} in the foreground. Do not assume it is loading. " +
+                        "Check mobile_snapshot now. Do not repeat the launch."
+                )
+                else -> main.postDelayed(::verify, 150)
+            }
+        }
+        verify()
     }
 
     private fun open(run: String, target: String, result: Reply) {
@@ -177,21 +431,18 @@ class MobileModule(private val activity: Activity) {
             result.fail(activity.getString(R.string.mobile_access))
             return
         }
-        val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(target)
-        val info = activity.packageManager.resolveActivity(launch, 0)?.activityInfo
-        if (info == null || !info.exported || info.packageName != target || target == activity.packageName) {
+        val info = launcher(target)
+        if (info == null) {
             result.fail("No external launcher for that package")
             return
         }
-        launch.setClassName(target, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         owner = run
-        pkg = target
         pending = result
         service = host
         host.session = this
         activity.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         dialog = AlertDialog.Builder(activity).setTitle(R.string.mobile_name)
-            .setMessage(activity.getString(R.string.mobile_share, info.loadLabel(activity.packageManager), pkg))
+            .setMessage(activity.getString(R.string.mobile_share, info.loadLabel(activity.packageManager), target))
             .setNegativeButton(android.R.string.cancel) { _, _ -> close() }
             .setOnCancelListener { close() }
             .setNeutralButton(R.string.mobile_guide, null)
@@ -207,21 +458,9 @@ class MobileModule(private val activity: Activity) {
             }
             mode = selection
             prompt.dismiss()
-            expires = SystemClock.elapsedRealtime() + 120_000
-            main.postDelayed({ close() }, 120_000)
             try {
-                audio = voice.current?.takeIf { it.run == run }
-                bar = MobileCapsule(activity, host, info.loadLabel(activity.packageManager), ::pause) {
-                    audio?.stop()
-                    close()
-                }
-                checkNotNull(bar).show(mode)
-                activity.startActivity(launch)
-                pending = null
-                result.complete(JSONObject().put("accepted", true).put("mode",
-                    if (mode == R.string.mobile_control) "control" else "guide"))
-            } catch (_: ActivityNotFoundException) {
-                close()
+                bar = MobileCapsule(activity, host, ::pause, ::close)
+                launch(host, info, result)
             } catch (_: SecurityException) {
                 close()
             } catch (_: WindowManager.BadTokenException) {
@@ -248,7 +487,10 @@ class MobileModule(private val activity: Activity) {
         dialog = null
         if (owner != null) activity.unregisterReceiver(screenOff)
         owner = null
-        if (paused) audio?.endPauseMuted()
+        frame = null
+        pkg = ""
+        val session = audio
+        audio?.onReply = null
         audio = null
         paused = false
         waiting = null
@@ -257,6 +499,7 @@ class MobileModule(private val activity: Activity) {
         bar = null
         service?.session = null
         service = null
+        session?.stop()
         pending?.fail("Sharing stopped or declined")
         pending = null
     }

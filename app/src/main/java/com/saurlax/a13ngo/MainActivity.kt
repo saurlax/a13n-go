@@ -117,6 +117,11 @@ class MainActivity : Activity() {
         browser = null
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        runtime.onScreenPermission(requestCode, resultCode, data)
+    }
+
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         runtime.onVoicePermission(code)

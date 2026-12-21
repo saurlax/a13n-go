@@ -1,4 +1,4 @@
-import { createElement as h, defineApp, useApp, useEffect, useHostContext, useRef, useState } from "@a13n/harness-ui";
+import { Button, ModalFrame, Select, SelectTrigger, SelectValue, SelectPopup, SelectItem, SettingsRow, SettingsSection, Switch, createElement as h, defineApp, useApp, useEffect, useHostContext, useRef, useState } from "@a13n/harness-ui";
 
 function Phone() {
   return h("svg", { viewBox: "0 0 24 24", width: 18, height: 18, fill: "none", stroke: "currentColor", strokeWidth: 2 },
@@ -6,30 +6,55 @@ function Phone() {
     h("path", { d: "M10 18h4" }));
 }
 
-const border = "1px solid #8884";
-const field = { background: "transparent", border, borderRadius: 12, padding: 12, minWidth: 0, width: "100%" };
-const row = { display: "flex", alignItems: "center", gap: 10 };
-const button = { padding: "10px 16px", borderRadius: 12, background: "#5145cd", color: "white", fontWeight: 550 };
-const phases = {
-  idle: ["未连接", "Offline"], connecting: ["连接中", "Connecting"], live: ["已连接", "Live"],
-  permission: ["等待语音授权", "Waiting for permission"],
-  closing: ["断开中", "Closing"],
-};
-
-function LiveMobile() {
+function Mobile() {
   const app = useApp();
-  const zh = useHostContext().language.startsWith("zh");
+  const { language } = useHostContext();
+  const zh = language.startsWith("zh");
   const t = (cn, en) => zh ? cn : en;
   const [models, setModels] = useState(null);
   const [model, setModel] = useState("");
   const [phase, setPhase] = useState("idle");
-  const [mic, setMic] = useState(null);
-  const [lines, setLines] = useState([]);
-  const [draft, setDraft] = useState("");
+  const [setup, setSetup] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [playback, setPlayback] = useState(false);
   const [error, setError] = useState("");
+  const pending = useRef(null);
   const connection = useRef(null);
-  const transcript = useRef(null);
-  const append = (type, text) => setLines(old => [...old, { type, text }]);
+  const awaitingSettings = useRef(false);
+
+  async function launch() {
+    setError("");
+    setChecking(true);
+    const controller = new AbortController();
+    pending.current = controller;
+    try {
+      const response = await app.request("accessibility", { signal: controller.signal });
+      if (!response.ok) throw new Error();
+      const { enabled } = await response.json();
+      if (controller.signal.aborted) return;
+      if (typeof enabled !== "boolean") throw new Error();
+      if (!enabled) setSetup(true);
+      else await start();
+    } catch {
+      setError(t("无法检查无障碍服务，请重试。", "Could not check accessibility. Try again."));
+    } finally {
+      pending.current = null;
+      setChecking(false);
+    }
+  }
+
+  async function openSettings() {
+    setError("");
+    try {
+      const response = await app.request("accessibility/settings", { method: "POST" });
+      if (!response.ok || !(await response.json()).accepted) throw new Error();
+      setSetup(false);
+      awaitingSettings.current = true;
+    } catch {
+      setSetup(false);
+      setError(t("请在手机设置里搜索「无障碍」，手动打开 a13n Go。", "Search for Accessibility in Android settings and enable a13n Go."));
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,6 +68,7 @@ function LiveMobile() {
     });
     return () => {
       controller.abort();
+      pending.current?.abort();
       const active = connection.current;
       connection.current = null;
       active?.controller.abort();
@@ -50,14 +76,22 @@ function LiveMobile() {
     };
   }, []);
   useEffect(() => {
-    if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [lines]);
+    function resume() {
+      if (document.hidden || !awaitingSettings.current) return;
+      awaitingSettings.current = false;
+      launch();
+    }
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [model, playback, language]);
 
-  async function start(voice) {
+  async function start() {
     if (connection.current || !model) return;
     setPhase("connecting");
-    setMic(null);
-    setLines([]);
     setError("");
     const active = { controller: new AbortController() };
     connection.current = active;
@@ -68,27 +102,24 @@ function LiveMobile() {
       socket.onmessage = event => {
         if (connection.current !== active) return;
         const message = JSON.parse(event.data);
-        if (message.type === "ready") setPhase(voice ? "permission" : "live");
+        if (message.type === "ready") setPhase("permission");
         else if (message.type === "mic") {
-          setMic(message);
           setPhase("live");
         } else if (message.type === "voice_unavailable") {
-          setError(t("语音未启动，请检查麦克风和通知权限", "Voice did not start. Check microphone and notification permissions."));
-        }
-        else if (message.type === "error") setError(t("请检查实时模型和额度", "Check the realtime model and quota") + " (" + message.text + ")");
-        else if (message.text) append(message.type, message.text);
+          setError(t("未能启动，请检查无障碍、麦克风、通知和屏幕共享权限", "Check accessibility, microphone, notifications and screen sharing."));
+        } else if (message.type === "error") setError(t("请检查实时模型和额度", "Check the realtime model and quota") + " (" + message.text + ")");
       };
       socket.onclose = event => {
         if (connection.current !== active) return;
         connection.current = null;
         setPhase("idle");
-        setMic(null);
-        if (event.code === 4404) setError(t("连接实时模型超时", "Realtime connection timed out"))
-        else if (event.code === 4408) setError(t("会话已到期", "Session expired"));
+        if (event.code === 4400) setError(t("请检查模型是否支持所选输出方式", "Check the selected model's output capabilities."));
+        else if (event.code === 4404) setError(t("连接实时模型超时", "Realtime connection timed out"))
+        else if (event.code === 4408) setError(t("等待会话启动超时", "Session setup timed out"));
         else if (event.code === 4409) setError(t("会话占用或插件未启用", "Session busy or plugin disabled"));
         else if (event.code !== 1000) setError(old => old || t("连接断开", "Connection lost"));
       };
-      socket.send(JSON.stringify({ model, voice }));
+      socket.send(JSON.stringify({ model, voice: true, playback, language }));
     } catch {
       if (connection.current !== active) return;
       connection.current = null;
@@ -111,62 +142,42 @@ function LiveMobile() {
     }
   }
 
-  function send(event) {
-    event.preventDefault();
-    const socket = connection.current?.socket;
-    if (phase !== "live" || !draft.trim() || socket?.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify({ type: "text", text: draft.trim() }));
-    append("user", draft.trim());
-    setDraft("");
-  }
-
   const idle = phase === "idle";
-  const canSend = phase === "live" && !!draft.trim();
+  const busy = checking || phase === "closing";
   return h("section", { style: { maxWidth: 640, margin: "auto", padding: 20, lineHeight: 1.55, overflowY: "auto", height: "100%" } },
-    h("header", { style: { ...row, justifyContent: "space-between", marginBottom: 12 } },
-      h("h1", { style: { fontSize: 23, fontWeight: 650 } }, "Live Mobile"),
-      h("span", { role: "status", style: { fontSize: 13, color: phase === "live" ? "#059669" : "inherit" } }, t(...phases[phase]))),
-    h("p", { style: { opacity: .74, fontSize: 14, marginBottom: 16 } },
-      t("实时会话最长 3 分钟。授权后，模型可读取一个应用的控件，最长 2 分钟。", "Live sessions last up to 3 minutes. Approve one app to share its visible controls with the model for up to 2 minutes.")),
-    models?.length ? h("div", { style: row },
-      h("select", { value: model, disabled: !idle, style: { ...field, flex: 1 }, "aria-label": t("实时模型", "Realtime model"), onChange: e => setModel(e.target.value) },
-        models.map(m => h("option", { key: m.id, value: m.id }, m.name))),
-      idle && h("button", { style: { ...button, padding: "10px 12px" }, onClick: () => start(true) },
-        t("语音", "Voice")),
-      h("button", { style: { ...button, padding: "10px 12px", background: idle ? button.background : "#ae3446" }, disabled: phase === "closing", onClick: idle ? () => start(false) : end },
-        idle ? t("连接", "Connect") : t("结束", "End"))) :
-      models && h("p", null, t("请先启用插件并在 HUI 模型设置中添加 OpenAI Realtime 或 Gemini Live。", "Enable the plugin and add an OpenAI Realtime or Gemini Live model in HUI settings.")),
-    mic !== null && h("div", { style: { ...row, justifyContent: "space-between", marginTop: 12 } },
-      h("span", { role: "status" }, mic.paused ? t("已暂停，请从胶囊继续", "Paused. Resume from the capsule.") : mic.muted ? t("麦克风已静音", "Microphone muted") : t("正在聆听", "Listening")),
-      !mic.paused && h("button", { style: button, onClick: () => {
-        const socket = connection.current?.socket;
-        if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "toggle_mic" }));
-      } }, mic.muted ? t("取消静音", "Unmute") : t("静音", "Mute"))),
-    error && h("p", { role: "alert", style: { color: "#dc4545", marginTop: 12 } }, error),
-    h("div", { ref: transcript, role: "log", style: { marginBlock: 18, maxHeight: "42vh", overflowY: "auto", overflowWrap: "anywhere" } },
-      lines.map(({ type, text }, key) => h("div", { key, style: {
-        width: "fit-content", maxWidth: "94%", marginBottom: 8, whiteSpace: "pre-wrap",
-        marginInlineStart: type === "user" ? "auto" : 0, padding: type === "tool" ? "1px 0" : "9px 12px",
-        background: type === "user" ? "#7667ff22" : type === "assistant" ? "#8881" : "transparent",
-        borderRadius: 14, fontSize: type === "tool" ? 13 : 15, opacity: type === "tool" ? .7 : 1,
-      } }, text))),
-    h("form", { onSubmit: send },
-      h("textarea", { value: draft, maxLength: 4096, style: field, rows: 3, onChange: e => setDraft(e.target.value),
-        placeholder: t("输入要在这部手机上完成的任务…", "What should I do on this phone?") }),
-      h("div", { style: { ...row, justifyContent: "space-between", marginTop: 8 } },
-        h("small", { style: { opacity: .7 } }, t("离开页面即结束会话", "Leaving this page ends Live")),
-        h("button", { type: "submit", disabled: !canSend, style: { ...button, opacity: canSend ? 1 : .45 } }, t("发送", "Send")))),
-    h("details", { style: { borderTop: border, marginTop: 20, paddingTop: 14 } },
-      h("summary", null, t("如何控制手机", "Using phone controls")),
-      h("p", { style: { marginTop: 10 } }, t(
-        "语音模式需要麦克风和通知权限。切换应用后仍可对话。最右侧按钮暂停手机操作并静音，继续时恢复之前的麦克风状态。展开后点红色方块，同时结束共享和语音。返回 Go 后可继续对话，点击结束或使用通知停止。",
-        "Voice requires microphone and notification permissions. Keep talking in other apps. The rightmost button pauses actions and mutes input. Resume restores the previous microphone state. Expand the capsule and tap the red square to end sharing and voice. Voice stays on when returning to Go. Tap End or use the notification to stop.")),
-      h("p", { style: { marginTop: 10 } }, t(
-        "在系统无障碍设置开启 a13n Go Live Mobile。核对包名后，选控制自动导航和输入，或引导只读。拖动 Logo 移动胶囊。长文字自动滚动，点文字展开或收起。触摸应用暂停，三角形继续。展开后点勾号确认，点红色方块停止共享。普通对话也可使用手机工具。",
-        "Enable a13n Go Live Mobile in Android accessibility settings. Verify the package. Choose Control to automate navigation and typing or Guide to read only. Drag the logo to move. Long labels scroll automatically. Tap the text to expand or collapse. Touch the app to pause. Tap play to resume. Expand to approve with the check mark or stop sharing with the red square. Phone tools also work in regular chats."))));
+    idle && !models && !error && h("p", { role: "status" }, t("正在加载模型…", "Loading models…")),
+    models?.length > 0 && h("div", { style: { display: "grid", gap: 18 } },
+      h(SettingsSection, { title: "Live Mobile" },
+        h(SettingsRow, { label: t("实时模型", "Realtime model"), stackOnNarrow: false },
+          h(ModalFrame, {
+            trigger: h(Button, { disabled: !idle || checking, variant: "ghost" }, models.find(m => m.id === model)?.name, " ›"),
+            title: t("Live Mobile 设置", "Live Mobile settings"), closeLabel: t("关闭", "Close"),
+          },
+            h(Select, { value: model, onValueChange: setModel, items: models.map(m => ({ value: m.id, label: m.name })) },
+              h(SelectTrigger, { "aria-label": t("实时模型", "Realtime model"), style: { width: "100%" } }, h(SelectValue)),
+              h(SelectPopup, null, models.map(m => h(SelectItem, { key: m.id, value: m.id }, m.name)))),
+            h(SettingsRow, { label: t("播放语音回复", "Play spoken replies"), controlId: "mobile-playback", stackOnNarrow: false },
+              h(Switch, { id: "mobile-playback", checked: playback, onCheckedChange: setPlayback }))))),
+      h(Button, { onClick: idle ? launch : end, loading: busy, disabled: busy || !model, style: { width: "100%", minHeight: 46, borderRadius: 24 } },
+        idle ? t("启动 Live Mobile", "Start Live Mobile") : phase === "live" ? t("结束 Live Mobile", "End Live Mobile") : t("取消启动", "Cancel startup")),
+      h(ModalFrame, {
+        open: setup, onOpenChange: setSetup, title: t("开启无障碍服务", "Enable accessibility"),
+        closeLabel: t("关闭", "Close"),
+        description: t("授权后，AI 可以读取界面并操作控件。首次操作前还会请你确认。", "This lets AI read and operate controls. You will confirm before the first action."),
+        footer: h(Button, { onClick: openSettings }, t("打开无障碍设置", "Open accessibility settings")),
+      },
+        h("p", null, t("在「已安装的服务」或「下载的应用」中开启 ", "Under Installed services or Downloaded apps, enable "),
+          h("strong", null, "a13n Go"), t("，然后返回「手机」页继续。", ", then return to Mobile to continue.")),
+        h("details", { style: { marginTop: 12, fontSize: 14 } },
+          h("summary", null, t("开关变灰？", "Switch disabled?")),
+          h("p", null, t("若系统提示受限，请确认安装包来源可信，再到「设置 → 应用 → a13n Go → 右上角菜单」查看「允许受限设置」。",
+            "If Android restricts access, verify that you trust the APK, then check Settings → Apps → a13n Go → More for Allow restricted settings."))))),
+    idle && models?.length === 0 && h("p", null, t("请启用插件并在 HUI 模型设置中添加 OpenAI Realtime 或 Gemini Live。", "Enable the plugin and add an OpenAI Realtime or Gemini Live model in HUI settings.")),
+    error && h("p", { role: "alert", style: { marginTop: 12 } }, error));
 }
 
+const label = { en: "Mobile", zh: "手机" };
 export default defineApp({
-  sidebarItems: [{ pageId: "live-mobile", label: { en: "Mobile", zh: "手机" }, icon: Phone }],
-  pages: [{ id: "live-mobile", label: { en: "Live Mobile" }, icon: Phone, component: LiveMobile }],
+  sidebarItems: [{ pageId: "live-mobile", label, icon: Phone }],
+  pages: [{ id: "live-mobile", label, icon: Phone, component: Mobile }],
 });

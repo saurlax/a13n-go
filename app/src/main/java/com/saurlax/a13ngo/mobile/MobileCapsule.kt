@@ -1,6 +1,7 @@
 package com.saurlax.a13ngo.mobile
 
 import android.animation.ValueAnimator
+import android.app.Activity
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -28,12 +30,12 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 
 internal class MobileCapsule(
-    private val context: Context,
+    private val context: Activity,
     host: MobileService,
-    private val app: CharSequence,
     private val pause: () -> Unit,
     stop: () -> Unit,
 ) {
+    private var app: CharSequence = ""
     private val wm = host.getSystemService(WindowManager::class.java)
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
     private fun pill(color: String) = GradientDrawable().apply {
@@ -45,7 +47,10 @@ internal class MobileCapsule(
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(6), dp(5), dp(6), dp(5))
     }
-    private val window = CapsuleWindow(context, wm, panel, pause).apply {
+    private val window = CapsuleWindow(context, wm, panel) {
+        // Sending another command in Go must not pause the active grant.
+        if (!context.hasWindowFocus()) pause()
+    }.apply {
         clipToPadding = false
         setPadding(dp(8), dp(8), dp(8), dp(8))
         addView(panel, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
@@ -167,6 +172,22 @@ internal class MobileCapsule(
         if (subtitle.text.toString() != text.toString()) subtitle.text = text
     }
 
+    fun covers(point: android.graphics.PointF): Boolean {
+        val location = IntArray(2)
+        window.getLocationOnScreen(location)
+        return point.x >= location[0] && point.x < location[0] + window.width &&
+            point.y >= location[1] && point.y < location[1] + window.height
+    }
+
+    fun expectTouches(count: Int) {
+        window.injectedTouches = count
+    }
+
+    fun switchApp(label: CharSequence, mode: Int) {
+        app = label
+        show(mode)
+    }
+
     fun show(status: Int, input: Input? = null, summary: String? = null, resume: (() -> Unit)? = null, approve: (() -> Unit)? = null) {
         val mode = context.getString(status)
         val heading = input?.description ?: summary ?: mode
@@ -182,6 +203,11 @@ internal class MobileCapsule(
         action.setOnClickListener { (resume ?: pause).invoke() }
         updateControls()
         window.show(input?.bounds)
+    }
+
+    fun reply(mode: Int, text: String) {
+        show(mode, summary = text)
+        title.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
     fun dismiss() = window.dismiss()

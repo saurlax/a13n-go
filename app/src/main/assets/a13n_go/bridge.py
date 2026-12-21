@@ -13,7 +13,7 @@ async def request(module, run_id, method, **args):
         return {"error": "Request too large"}
     try:
         async with asyncio.timeout(55):
-            reader, writer = await asyncio.open_unix_connection(_address, limit=262144)
+            reader, writer = await asyncio.open_unix_connection(_address, limit=2 * 1024 * 1024 if method == "screenshot" else 262144)
             try:
                 writer.write(len(message).to_bytes(4, "big") + message)
                 await writer.drain()
@@ -24,10 +24,11 @@ async def request(module, run_id, method, **args):
         return {"error": "Android connection lost. Outcome unknown. Do not repeat inputs."}
 
 
-async def open_voice(run_id, model):
+async def open_voice(run_id, model, playback):
     message = json.dumps({
         "module": "voice", "run": run_id,
-        "input": model.audio_input_sample_rate, "output": model.audio_output_sample_rate,
+        "input": model.audio_input_sample_rate,
+        "output": model.audio_output_sample_rate if playback else 0,
     }).encode()
     reader, writer = await asyncio.open_unix_connection(_address)
     writer.write(len(message).to_bytes(4, "big") + message)

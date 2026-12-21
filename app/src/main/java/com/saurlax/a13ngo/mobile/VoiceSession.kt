@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
 
 internal class VoiceSession(
     val run: String, private val peer: LocalSocket, private val inputRate: Int,
-    private val outputRate: Int, private val finish: () -> Unit,
+    private val outputRate: Int, private val ready: (VoiceSession) -> Unit, private val finish: () -> Unit,
 ) {
     val id = UUID.randomUUID().toString()
     private val main = Handler(Looper.getMainLooper())
@@ -25,6 +25,8 @@ internal class VoiceSession(
     var update: (() -> Unit)? = null
     var onStop: (() -> Unit)? = null
     @Volatile private var player: AudioTrack? = null
+    var screen: ScreenCapture? = null
+    var onReply: ((String) -> Unit)? = null
 
     private fun setInput(state: Mic) {
         if (closed || mic == state) return
@@ -43,9 +45,6 @@ internal class VoiceSession(
 
     fun resumeInput() = setInput(beforePause)
 
-    // Expiry removes the capsule. Only an explicit unmute in Go can reopen input.
-    fun endPauseMuted() = setInput(Mic.MUTED)
-
     fun stop() {
         if (closed) return
         closed = true
@@ -59,6 +58,8 @@ internal class VoiceSession(
         } finally {
             peer.close()
         }
+        screen?.close()
+        screen = null
         onStop?.invoke()
         finish()
     }
@@ -76,8 +77,7 @@ internal class VoiceSession(
     }
 
     fun watch() {
-        main.postDelayed({ stop() }, 180_000)
-        worker("Live playback") {
+        worker("Live controls") {
             val source = DataInputStream(peer.inputStream)
             val buffer = ByteArray(8192)
             while (!closed) {
@@ -86,10 +86,17 @@ internal class VoiceSession(
                     main.post { toggle() }
                     continue
                 }
-                require(size in 2..buffer.size && size % 2 == 0)
+                if (size < 0) {
+                    require(size in -buffer.size..-2 && size % 2 == 0 && outputRate > 0)
+                    source.readFully(buffer, 0, -size)
+                    val track = player ?: continue
+                    if (!muted && track.write(buffer, 0, -size) != -size) break
+                    continue
+                }
+                require(size in 1..640)
                 source.readFully(buffer, 0, size)
-                val track = checkNotNull(player)
-                if (track.write(buffer, 0, size) != size) break
+                val reply = buffer.decodeToString(0, size)
+                main.post { if (!closed) onReply?.invoke(reply) }
             }
         }
     }
@@ -105,22 +112,23 @@ internal class VoiceSession(
                 .setBufferSizeInBytes(maxOf(inputRate / 5, AudioRecord.getMinBufferSize(inputRate,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT))).build()
             var echo: AcousticEchoCanceler? = null
-            var track: AudioTrack? = null
             try {
-                if (AcousticEchoCanceler.isAvailable()) {
-                    echo = AcousticEchoCanceler.create(recorder.audioSessionId)
-                    echo?.enabled = true
+                if (outputRate > 0) {
+                    if (AcousticEchoCanceler.isAvailable()) {
+                        echo = AcousticEchoCanceler.create(recorder.audioSessionId)
+                        echo?.enabled = true
+                    }
+                    player = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                        .setAudioFormat(format(outputRate, AudioFormat.CHANNEL_OUT_MONO)).build()
+                    player?.play()
                 }
-                track = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    .setAudioFormat(format(outputRate, AudioFormat.CHANNEL_OUT_MONO)).build()
-                player = track
-                track.play()
                 val sink = DataOutputStream(BufferedOutputStream(peer.outputStream))
                 val pcm = ByteArray(inputRate / 50 * 2)
                 var last: Mic? = null
                 recorder.startRecording()
                 check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                main.post { if (!closed) ready(this) }
                 while (!closed) {
                     val wasMuted = muted
                     val n = recorder.read(pcm, 0, pcm.size)
@@ -138,10 +146,8 @@ internal class VoiceSession(
             } finally {
                 echo?.release()
                 recorder.release()
+                player?.release()
                 player = null
-                track?.pause()
-                track?.flush()
-                track?.release()
             }
         }
     }
