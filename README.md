@@ -18,6 +18,37 @@ the app sends model requests to your chosen provider.
 4. Start a conversation and ask the agent to run `uname -sm`, `pwd`, and
    `python --version` to check your workspace.
 
+## Live Mobile
+
+Enable **a13n Go Live Mobile** in Android accessibility settings. Open
+**Mobile** in the sidebar, select an API-key model such as OpenAI Realtime
+in the list and tap **Connect**. Add a realtime model in HUI settings if
+the list is empty. Type a task such as “Open Clock, inspect the Stopwatch
+tab without starting it, then return.” Include the package name if known.
+**End**, leaving the page or the three-minute timeout ends the Live session.
+Regular owner chats can also use the phone tools.
+
+For spoken conversation, tap **Voice** instead of **Connect**. Confirm the
+native prompt and allow microphone access and notifications. Audio goes to
+the selected realtime model even while another app is in front. Replies
+play through Android media output. The rightmost capsule button pauses phone
+actions and mutes the microphone. Resume restores the previous microphone
+state. Use **Mute** in Go to silence only your input. Expand the capsule to
+reveal the red square, which stops sharing and ends voice.
+Returning to Go keeps voice active. End voice from the notification, the
+Live page or the capsule's red square. Turning the screen off ends voice.
+Use headphones if the microphone picks up the model's speech.
+
+Approve only apps whose visible text you are willing to send to the model
+and save in chat. Choose **Control** for automatic navigation and typing or
+**Guide** for read-only help. Control asks before sensitive or unrecognized
+buttons. Android control labels can be misleading, so supervise the session.
+Touch the app or tap the pause icon to take over. Tap play to resume.
+Expand to review an action and tap the check mark to approve it. Long
+labels scroll automatically. Tap the text to expand both lines and tap
+again to collapse. Drag the capsule from the top center to dock it along
+either side, in a corner or at the bottom center. Sharing expires after two minutes.
+
 ## Running locally
 
 The app starts Harness UI on a private loopback port and opens it in Android
@@ -47,3 +78,5 @@ verify the bundled runtime. [LocalRuntime](app/src/main/java/com/saurlax/a13ngo/
 unpacks it into private app storage and mounts a persistent home at `/root`.
 The [launcher](app/src/main/assets/start.py) installs Harness UI on the device
 and starts the server with a fresh key on each launch.
+
+See the [a13n-go plugin specification](spec/README.md) for native modules and permissions.
