@@ -1,7 +1,8 @@
 package com.saurlax.a13ngo
 
-import android.content.Context
+import android.app.Activity
 import android.net.ConnectivityManager
+import com.saurlax.a13ngo.mobile.MobileModule
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -10,7 +11,7 @@ import java.net.URL
 import java.nio.file.Files
 import java.util.UUID
 
-class LocalRuntime(private val context: Context) {
+class LocalRuntime(private val context: Activity) {
     enum class Stage(val label: Int, val progress: Int) {
         PREPARING(R.string.starting, 8),
         CHECKING(R.string.checking, 24),
@@ -26,8 +27,13 @@ class LocalRuntime(private val context: Context) {
     @Volatile private var stopped = false
     @Volatile private var process: Process? = null
 
+    private val mobile = MobileModule(context)
+
+    fun onVoicePermission(code: Int) = mobile.voice.onPermission(code)
+
     fun stop() {
         stopped = true
+        mobile.shutdown()
         process?.outputStream?.close()
     }
 
@@ -57,6 +63,16 @@ class LocalRuntime(private val context: Context) {
             marker.writeText(id)
         }
         home.mkdirs()
+        val plugin = File(home, ".a13n-harness-ui/app-plugins/a13n-go")
+        val module = File(root, "python/lib/python3.13/site-packages/a13n_go")
+        File(plugin, "web").mkdirs()
+        module.mkdirs()
+        for (name in listOf("__init__.py", "bridge.py", "live_mobile.py", "session.py", "app.toml", "web/index.js")) {
+            val dest = File(if (name == "app.toml" || name.startsWith("web/")) plugin else module, name)
+            context.assets.open("a13n_go/$name").use { input ->
+                dest.outputStream().use { input.copyTo(it) }
+            }
+        }
         val network = context.getSystemService(ConnectivityManager::class.java)
         val servers = network.getLinkProperties(network.activeNetwork)?.dnsServers.orEmpty()
         File(root, "etc/resolv.conf").writeText(servers.joinToString("") { "nameserver ${it.hostAddress}\n" })
@@ -92,6 +108,16 @@ class LocalRuntime(private val context: Context) {
             put("LANG", "C.UTF-8")
         }
         if (stopped) return
+        NativeBridge(mobile).use { bridge ->
+            builder.environment()["A13N_GO_SOCKET"] = bridge.name
+            serve(builder, bridge, origin, key, progress, ready)
+        }
+    }
+
+    private fun serve(
+        builder: ProcessBuilder, bridge: NativeBridge, origin: String, key: String,
+        progress: (Stage) -> Unit, ready: (String) -> Unit,
+    ) {
         val child = builder.start()
         val recent = ArrayDeque<String>()
         try {
@@ -104,6 +130,10 @@ class LocalRuntime(private val context: Context) {
                 for (line in lines) {
                     if (stopped) continue
                     if (serving) continue
+                    if (line.startsWith("A13N_GO_PID=")) {
+                        bridge.acceptFrom(line.substringAfter('=').toInt())
+                        continue
+                    }
                     val safe = line.replace(key, "[redacted]")
                     recent.addLast(safe)
                     if (recent.size > 18) recent.removeFirst()

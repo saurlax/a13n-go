@@ -1,0 +1,9 @@
+app_id = "a13n-go"
+name = "a13n Go"
+version = "0.2.0"
+runtime_ref = "a13n_go:rules"
+web_ref = "a13n_go.session:backend"
+
+[frontend]
+directory = "web"
+entry = "index.js"

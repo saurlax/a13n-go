@@ -23,6 +23,8 @@ threading.Thread(target=stop_on_close, daemon=True).start()
 
 def run(*args):
     with subprocess.Popen(args, stdin=subprocess.DEVNULL) as child:
+        if "webui" in args:
+            print(f"A13N_GO_PID={child.pid}")
         while child.poll() is None:
             if shutdown.wait(0.25):
                 child.terminate()
