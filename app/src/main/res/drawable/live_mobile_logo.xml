@@ -1,0 +1,6 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/a13n_logo">
+    <!-- Rotate in local coordinates so the shadow offset stays fixed on screen. -->
+    <target android:name="shadow" android:animation="@animator/live_mobile_spin" />
+    <target android:name="star" android:animation="@animator/live_mobile_spin" />
+</animated-vector>
