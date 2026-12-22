@@ -1,0 +1,597 @@
+package com.saurlax.a13ngo
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+private val chatLight = lightColorScheme(
+    primary = Color(0xFF5143B1),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFEBE7FC),
+    onPrimaryContainer = Color(0xFF29204F),
+    background = Color(0xFFF9F8F6),
+    surface = Color(0xFFFFFEFD),
+    onSurface = Color(0xFF24212C),
+    surfaceVariant = Color(0xFFF0EEF3),
+    onSurfaceVariant = Color(0xFF615B6F),
+    outlineVariant = Color(0xFFDFDCE5),
+)
+
+private val chatDark = darkColorScheme(
+    primary = Color(0xFFCDC1FF),
+    onPrimary = Color(0xFF342669),
+    primaryContainer = Color(0xFF382D59),
+    onPrimaryContainer = Color(0xFFF1EBFF),
+    background = Color(0xFF19171F),
+    surface = Color(0xFF211F2A),
+    onSurface = Color(0xFFF0EDF6),
+    surfaceVariant = Color(0xFF302C3A),
+    onSurfaceVariant = Color(0xFFC9C2D5),
+    outlineVariant = Color(0xFF494355),
+)
+
+internal fun nativeChatBackground(dark: Boolean): Color =
+    if (dark) chatDark.background else chatLight.background
+
+@Composable
+internal fun NativeChat(
+    api: ChatApi,
+    state: NativeChatState,
+    local: Boolean,
+    workspaceLabel: String,
+    dark: Boolean,
+    openWeb: (String?) -> Unit,
+) {
+    var setup by remember { mutableStateOf<ChatSetup?>(null) }
+    val setupNeeded = setup?.needed
+    var setupIssue by remember { mutableStateOf<ChatIssue?>(null) }
+    var setupAttempt by remember { mutableIntStateOf(0) }
+    var refreshingSetup by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val thread = state.selected
+    LaunchedEffect(api, setupAttempt) {
+        try {
+            chatRequest({ setupIssue = it }) { setup = api.setup() }
+        } finally {
+            refreshingSetup = false
+        }
+    }
+    val refreshSetup = {
+        if (!refreshingSetup) {
+            refreshingSetup = true
+            setupIssue = null
+            setupAttempt++
+        }
+    }
+    LaunchedEffect(api, thread?.id, state.refresh, state.writing, setupNeeded) {
+        if (thread != null && !state.writing && setupNeeded == false) state.read(api, thread.id)
+    }
+    val openThreadInWeb = { openWeb(thread?.webPath()) }
+    MaterialTheme(colorScheme = if (dark) chatDark else chatLight) {
+        ConversationDrawer(
+            api, thread?.id, state::select,
+            swipeToOpen = thread == null && !state.writing,
+        ) { openDrawer ->
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ChatHeader(
+                        title = state.details?.thread?.title ?: thread?.title ?: stringResource(R.string.app_name),
+                        subtitle = state.details?.model ?: stringResource(
+                            if (local) R.string.chat_on_phone else R.string.chat_remote_workspace,
+                        ),
+                        enabled = !state.writing,
+                        showHistory = {
+                            focus.clearFocus()
+                            openDrawer()
+                        },
+                        newChat = { state.select(null) },
+                        openWeb = openThreadInWeb,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(
+                        Modifier.weight(1f).widthIn(max = 680.dp).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val issue = setupIssue
+                        if (issue != null || setupNeeded != false) {
+                            RefreshPanel(refreshingSetup, refreshSetup, Modifier.fillMaxSize()) {
+                                when {
+                                    issue != null -> ChatLanding(R.string.chat_load_failed, issue = issue) {
+                                        OutlinedButton(onClick = refreshSetup) { Text(stringResource(R.string.retry)) }
+                                        TextButton(onClick = openThreadInWeb) { Text(stringResource(R.string.chat_open_web)) }
+                                    }
+                                    setupNeeded == true -> ChatLanding(R.string.chat_setup, R.string.chat_setup_hint) {
+                                        Button(onClick = { openWeb(null) }) { Text(stringResource(R.string.chat_setup_open)) }
+                                    }
+                                    else -> AnimatedGoLogo(Modifier.align(Alignment.Center).size(62.dp))
+                                }
+                            }
+                        } else {
+                            RefreshPanel(
+                                refreshing = refreshingSetup || state.refreshing,
+                                onRefresh = if (thread == null) refreshSetup else state::refreshConversation,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            ) {
+                                when {
+                                    state.messages.isNotEmpty() || state.older != null || state.running -> key(thread?.id) {
+                                        ChatMessages(state) { scope.launch { state.loadOlder(api) } }
+                                    }
+                                    state.readIssue != null -> Box(
+                                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                                    )
+                                    thread != null && state.details == null -> AnimatedGoLogo(
+                                        Modifier.align(Alignment.Center).size(52.dp),
+                                    )
+                                    else -> ChatLanding(R.string.chat_welcome, R.string.chat_welcome_hint)
+                                }
+                            }
+                            ChatFeedback(state, openThreadInWeb)
+                            ChatComposer(
+                                draft = state.draft,
+                                onDraft = { state.draft = it },
+                                running = state.running,
+                                enabled = !state.writing && state.readIssue == null,
+                                canSend = state.canSend,
+                                canCancel = state.cancelReceipt != null,
+                                send = {
+                                    focus.clearFocus()
+                                    scope.launch { state.send(api) }
+                                },
+                                cancel = { scope.launch { state.cancel(api) } },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatHeader(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    showHistory: () -> Unit,
+    newChat: () -> Unit,
+    openWeb: () -> Unit,
+) {
+    val switchToWeb by rememberUpdatedState(openWeb)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChatIconButton(ChatIcon.History, R.string.chat_history, enabled, showHistory)
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .pointerInput(enabled) {
+                    if (enabled) detectTapGestures(onDoubleTap = { switchToWeb() })
+                }
+                .padding(horizontal = 4.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        ChatIconButton(ChatIcon.New, R.string.chat_new, enabled, newChat)
+    }
+}
+
+@Composable
+private fun ChatLanding(
+    title: Int,
+    description: Int? = null,
+    issue: ChatIssue? = null,
+    action: @Composable () -> Unit = {},
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier.size(62.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(21.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(R.drawable.a13n_logo), contentDescription = null, Modifier.size(54.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(stringResource(title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center)
+        if (description != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(description), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+        if (issue != null) {
+            Spacer(Modifier.height(8.dp))
+            ChatIssueText(issue)
+        }
+        Spacer(Modifier.height(12.dp))
+        action()
+    }
+}
+
+@Composable
+private fun ChatMessages(state: NativeChatState, loadOlder: () -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        reverseLayout = true,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
+    ) {
+        items(state.messages.asReversed(), key = { it.key }) { message ->
+            val user = message.role == ChatRole.User
+            val colors = MaterialTheme.colorScheme
+            val color = when (message.role) {
+                ChatRole.User -> colors.onPrimaryContainer
+                ChatRole.Assistant -> colors.onSurface
+                ChatRole.Failure -> colors.error
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = if (user) Alignment.CenterEnd else Alignment.CenterStart) {
+                Box(if (user) Modifier.fillMaxWidth(0.86f) else Modifier, contentAlignment = Alignment.CenterEnd) {
+                    val style = if (user) {
+                        Modifier.background(colors.primaryContainer, RoundedCornerShape(20.dp, 20.dp, 5.dp, 20.dp))
+                            .padding(horizontal = 15.dp, vertical = 8.dp)
+                    } else Modifier
+                    SelectionContainer {
+                        Text(message.text, modifier = style, color = color, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+        if (state.older != null) item {
+            TextButton(onClick = loadOlder, enabled = !state.loadingOlder) {
+                Text(stringResource(if (state.loadingOlder) R.string.chat_loading else R.string.chat_earlier))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatFeedback(state: NativeChatState, openWeb: () -> Unit) {
+    val readIssue = state.readIssue
+    val actionIssue = state.actionIssue
+    val operation = state.operation
+    val needsInput = state.details?.awaitingInput == true || operation?.status == "suspended"
+    val failed = operation?.failure ?: if (operation?.status == "failed") stringResource(R.string.chat_run_failed) else null
+    if (readIssue == null && actionIssue == null && !state.running && !state.writing &&
+        !needsInput && failed == null
+    ) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            readIssue != null -> {
+                ChatIssueText(readIssue, Modifier.weight(1f))
+                TextButton(onClick = state::retry) { Text(stringResource(R.string.retry)) }
+            }
+            actionIssue != null -> ChatIssueText(actionIssue)
+            needsInput -> {
+                Text(stringResource(R.string.chat_needs_input), Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = openWeb) { Text(stringResource(R.string.chat_open_web)) }
+            }
+            state.running || state.writing -> {
+                val status = stringResource(if (state.running) R.string.chat_working else R.string.chat_sending)
+                Box(Modifier.size(26.dp).semantics {
+                    contentDescription = status
+                    liveRegion = LiveRegionMode.Polite
+                }) {
+                    AnimatedGoLogo(Modifier.fillMaxSize())
+                }
+            }
+            failed != null -> Text(failed, color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun ChatComposer(
+    draft: String,
+    onDraft: (String) -> Unit,
+    running: Boolean,
+    enabled: Boolean,
+    canSend: Boolean,
+    canCancel: Boolean,
+    send: () -> Unit,
+    cancel: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(26.dp)
+    val placeholder = stringResource(R.string.chat_message)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+            .background(colors.surface, shape).border(1.dp, colors.outlineVariant, shape)
+            .padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 4.dp),
+    ) {
+        BasicTextField(
+            value = draft,
+            onValueChange = onDraft,
+            modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 8.dp, top = 10.dp, bottom = 4.dp)
+                .semantics { contentDescription = placeholder },
+            enabled = enabled,
+            maxLines = 5,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+            cursorBrush = SolidColor(colors.primary),
+            decorationBox = { field ->
+                Box {
+                    if (draft.isEmpty()) Text(placeholder, color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge)
+                    field()
+                }
+            },
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            val buttonLabel = stringResource(if (running) R.string.chat_stop else R.string.chat_send)
+            val actionEnabled = enabled && if (running) canCancel else canSend && draft.isNotBlank()
+            IconButton(
+                onClick = if (running) cancel else send,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = buttonLabel },
+                enabled = actionEnabled,
+            ) {
+                Box(
+                    Modifier.size(32.dp)
+                        .background(if (actionEnabled) colors.primary else Color.Transparent, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ChatGlyph(
+                        if (running) ChatIcon.Stop else ChatIcon.Send,
+                        if (actionEnabled) colors.onPrimary else colors.onSurfaceVariant.copy(alpha = 0.54f),
+                        glyphSize = 19.dp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationDrawer(
+    api: ChatApi,
+    selected: String?,
+    onSelect: (ChatThread?) -> Unit,
+    swipeToOpen: Boolean,
+    content: @Composable (openDrawer: () -> Unit) -> Unit,
+) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = { scope.launch { drawer.close() } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = minOf(300.dp, maxWidth * 0.84f)
+        ModalNavigationDrawer(
+            drawerState = drawer,
+            gesturesEnabled = drawer.isOpen || swipeToOpen,
+            scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
+            drawerContent = {
+                ModalDrawerSheet(
+                    drawerState = drawer,
+                    modifier = Modifier.width(width),
+                    drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                    drawerContainerColor = MaterialTheme.colorScheme.surface,
+                ) {
+                    if (drawer.isOpen || drawer.targetValue == DrawerValue.Open) {
+                        ChatHistory(
+                            api, selected, onClose = close,
+                            onSelect = {
+                                onSelect(it)
+                                close()
+                            },
+                        )
+                    }
+                }
+            },
+            content = { content { scope.launch { drawer.open() } } },
+        )
+    }
+}
+
+@Composable
+private fun ChatHistory(
+    api: ChatApi,
+    selected: String?,
+    onClose: () -> Unit,
+    onSelect: (ChatThread?) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val history = remember(api) { WorkspaceItems { cursor ->
+        val page = api.threads(cursor)
+        WorkspacePage(page.threads, page.older)
+    } }
+    LaunchedEffect(history) { history.load() }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.chat_history),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        ChatIconButton(ChatIcon.Close, R.string.chat_close_history, enabled = true, onClose)
+    }
+    FilledTonalButton(
+        onClick = { onSelect(null) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+    ) {
+        ChatGlyph(ChatIcon.New, LocalContentColor.current)
+        Text(stringResource(R.string.chat_new), Modifier.padding(start = 8.dp))
+    }
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+    RefreshPanel(history.refreshing, { scope.launch { history.pullToRefresh() } }, Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            contentPadding = PaddingValues(bottom = 12.dp),
+        ) {
+            items(history.items.distinctBy { it.id }, key = { it.id }) { thread ->
+                val active = selected == thread.id
+                Surface(
+                    onClick = { onSelect(thread) },
+                    modifier = Modifier.fillMaxWidth().semantics { this.selected = active },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                ) {
+                    Text(
+                        thread.title ?: stringResource(R.string.chat_new),
+                        Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            item {
+                val issue = history.issue
+                when {
+                    history.loading && !history.refreshing -> Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    }
+                    issue != null -> Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ChatIssueText(issue, Modifier.weight(1f))
+                        TextButton(onClick = { scope.launch { history.refresh() } }) { Text(stringResource(R.string.retry)) }
+                    }
+                    history.next != null && !history.loading -> TextButton(onClick = { scope.launch { history.load() } }) { Text(stringResource(R.string.chat_more)) }
+                    history.items.isEmpty() && !history.loading -> Text(
+                        stringResource(R.string.chat_history_empty),
+                        Modifier.padding(14.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatIssueText(issue: ChatIssue, modifier: Modifier = Modifier) {
+    val text = if (issue.status == null) stringResource(issue.label)
+    else stringResource(R.string.chat_http_error, issue.status)
+    Text(text, modifier, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+}
+
+private enum class ChatIcon { History, New, Close, Send, Stop }
+
+@Composable
+private fun ChatIconButton(icon: ChatIcon, label: Int, enabled: Boolean, click: () -> Unit) {
+    val description = stringResource(label)
+    IconButton(onClick = click, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) {
+        ChatGlyph(icon, MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun ChatGlyph(icon: ChatIcon, color: Color, glyphSize: Dp = 22.dp) {
+    Canvas(Modifier.size(glyphSize)) {
+        val unit = size.width / 24f
+        fun point(x: Int, y: Int) = Offset(x * unit, y * unit)
+        fun line(x: Int, y: Int, endX: Int, endY: Int) =
+            drawLine(color, point(x, y), point(endX, endY), 1.8f * unit, StrokeCap.Round)
+        when (icon) {
+            ChatIcon.History -> {
+                line(4, 8, 20, 8)
+                line(4, 15, 15, 15)
+            }
+            ChatIcon.New -> {
+                drawRoundRect(color, point(4, 4), Size(16 * unit, 16 * unit), CornerRadius(4 * unit),
+                    style = Stroke(1.6f * unit))
+                line(8, 12, 16, 12)
+                line(12, 8, 12, 16)
+            }
+            ChatIcon.Close -> {
+                line(6, 6, 18, 18)
+                line(18, 6, 6, 18)
+            }
+            ChatIcon.Send -> {
+                line(12, 19, 12, 5)
+                line(6, 11, 12, 5)
+                line(12, 5, 18, 11)
+            }
+            ChatIcon.Stop -> drawRoundRect(color, point(6, 6), Size(12 * unit, 12 * unit), CornerRadius(2 * unit))
+        }
+    }
+}

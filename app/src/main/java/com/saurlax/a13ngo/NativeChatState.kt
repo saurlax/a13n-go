@@ -1,0 +1,163 @@
+package com.saurlax.a13ngo
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+
+internal class NativeChatState {
+    var selected by mutableStateOf<ChatThread?>(null)
+        private set
+    var draft by mutableStateOf("")
+    var writing by mutableStateOf(false)
+        private set
+    var refresh by mutableIntStateOf(0)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+    var details by mutableStateOf<ChatDetails?>(null)
+        private set
+    var messages by mutableStateOf(emptyList<ChatMessage>())
+        private set
+    var older by mutableStateOf<String?>(null)
+        private set
+    var loadingOlder by mutableStateOf(false)
+        private set
+    var readIssue by mutableStateOf<ChatIssue?>(null)
+        private set
+    var actionIssue by mutableStateOf<ChatIssue?>(null)
+        private set
+    var operation by mutableStateOf<ChatOperation?>(null)
+        private set
+    private var receipt by mutableStateOf<String?>(null)
+    private var earlierMessages = emptyList<ChatMessage>()
+    private var loadedEarlier = false
+
+    val running get() = receipt != null || details?.active == true
+    val cancelReceipt get() = details?.receipt
+    val canSend get() = selected == null || details?.let { it.canRun && !it.awaitingInput } == true
+
+    fun select(thread: ChatThread?) {
+        if (thread?.id == selected?.id && thread != null) return
+        draft = ""
+
+        reset(thread)
+    }
+
+    fun retry() {
+        readIssue = null
+        refresh++
+    }
+
+    fun refreshConversation() {
+        if (selected == null || refreshing || writing || loadingOlder) return
+        refreshing = true
+        retry()
+    }
+
+    fun returnFromWeb() {
+        refreshing = false
+        details = null
+        readIssue = null
+        actionIssue = null
+        operation = null
+        earlierMessages = emptyList()
+        older = null
+        loadedEarlier = false
+    }
+
+    private fun reset(thread: ChatThread?) {
+        selected = thread
+        refreshing = false
+        details = null
+        receipt = null
+        messages = emptyList()
+        earlierMessages = emptyList()
+        older = null
+        loadedEarlier = false
+        readIssue = null
+        actionIssue = null
+        operation = null
+    }
+
+    suspend fun read(api: ChatApi, id: String) {
+        val request = refresh
+        try {
+            chatRequest({ if (selected?.id == id) readIssue = it }) {
+                do {
+                    val detail = api.details(id)
+                    val result = receipt?.let { api.operation(it) }
+                    val tail = api.transcript(id)
+                    if (selected?.id != id) return@chatRequest
+                    details = detail
+                    messages = (earlierMessages + tail.messages).distinctBy { it.key }
+                    if (!loadedEarlier) older = tail.older
+                    if (result != null && !result.active) {
+                        operation = result
+                        receipt = null
+                    }
+                    if (refresh == request) refreshing = false
+                    if (running) delay(1200)
+                } while (running && selected?.id == id)
+            }
+        } finally {
+            if (selected?.id == id && refresh == request) refreshing = false
+        }
+    }
+
+    suspend fun loadOlder(api: ChatApi) {
+        val id = selected?.id ?: return
+        val cursor = older ?: return
+        if (loadingOlder) return
+        loadingOlder = true
+        actionIssue = null
+        try {
+            chatRequest({ if (selected?.id == id) actionIssue = it }) {
+                val page = api.transcript(id, cursor)
+                if (selected?.id == id) {
+                    earlierMessages = (page.messages + earlierMessages).distinctBy { it.key }
+                    messages = (earlierMessages + messages).distinctBy { it.key }
+                    older = page.older
+                    loadedEarlier = true
+                }
+            }
+        } finally {
+            loadingOlder = false
+        }
+    }
+
+    suspend fun send(api: ChatApi) {
+        val text = draft.trim()
+        if (text.isEmpty() || writing || running || !canSend) return
+        writing = true
+        actionIssue = null
+        operation = null
+        try {
+            chatRequest({ actionIssue = it }) {
+                val thread = selected ?: api.create().also {
+                    reset(it)
+
+                }
+                receipt = api.submit(thread.id, text)
+                draft = ""
+            }
+        } finally {
+            writing = false
+            retry()
+        }
+    }
+
+    suspend fun cancel(api: ChatApi) {
+        val id = cancelReceipt ?: return
+        if (writing) return
+        writing = true
+        actionIssue = null
+        try {
+            chatRequest({ actionIssue = it }) { api.cancel(id) }
+        } finally {
+            writing = false
+            retry()
+        }
+    }
+}

@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.GestureDetector
+import android.view.MotionEvent
+import android.view.WindowInsets
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -15,6 +18,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,13 +30,17 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -53,6 +61,8 @@ class MainActivity : ComponentActivity() {
     private var screen: Screen by mutableStateOf(Screen.Home)
     private var runtime: LocalRuntime? = null
     private var browser: WebView? = null
+    private var nativeChat = NativeChatState()
+    private var webAddress: Uri? by mutableStateOf(null)
     private var webIssue: Int? by mutableStateOf(null)
     private var webLoading by mutableStateOf(false)
     private var webRefreshing by mutableStateOf(false)
@@ -61,27 +71,46 @@ class MainActivity : ComponentActivity() {
     private var remoteLink by mutableStateOf("")
     private var remoteKey by mutableStateOf("")
     private var invalidLink by mutableStateOf(false)
+    private lateinit var modeGesture: GestureDetector
+    private var doubleTapAtTop = false
+    private var switchOnTouchUp = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val clear = android.graphics.Color.TRANSPARENT
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(clear, clear),
-            navigationBarStyle = SystemBarStyle.light(clear, clear),
-        )
+        modeGesture = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(event: MotionEvent) = true
+
+            override fun onDoubleTap(event: MotionEvent): Boolean {
+                doubleTapAtTop = isWebTitleArea(event)
+                return doubleTapAtTop
+            }
+
+            override fun onDoubleTapEvent(event: MotionEvent): Boolean {
+                doubleTapAtTop = doubleTapAtTop && isWebTitleArea(event)
+                if (event.actionMasked == MotionEvent.ACTION_UP) switchOnTouchUp = doubleTapAtTop
+                return doubleTapAtTop
+            }
+        })
+        modeGesture.setIsLongpressEnabled(false)
         setContent {
             GoTheme {
-                BackHandler(enabled = screen != Screen.Home) {
-                    if (screen is Screen.Workspace && webIssue == null && browser?.canGoBack() == true) {
-                        browser?.goBack()
-                    } else {
-                        goBack()
-                    }
+                val native = screen is Screen.Workspace && webAddress == null
+                val dark = native && isSystemInDarkTheme()
+                LaunchedEffect(dark) {
+                    val clear = android.graphics.Color.TRANSPARENT
+                    val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }
+                BackHandler(enabled = screen != Screen.Home, onBack = ::backFromCurrentScreen)
                 val current = screen
                 Column(
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-                        .safeDrawingPadding().imePadding()
+                    Modifier.fillMaxSize().background(
+                        when {
+                            native -> nativeChatBackground(dark)
+                            webAddress != null -> Color.White
+                            else -> MaterialTheme.colorScheme.background
+                        },
+                    ).safeDrawingPadding().imePadding()
                 ) {
                     when (current) {
                         Screen.Home -> WorkspaceChooser(::startLocal) {
@@ -111,22 +140,18 @@ class MainActivity : ComponentActivity() {
                             WorkspaceStatus(R.string.local_failed, details = current.details, retry = ::startLocal)
                         }
                         is Screen.Workspace -> {
-                            GoHeader(if (current.local) R.string.local_title else R.string.remote_title, ::goBack)
-                            Box(Modifier.weight(1f)) {
-                                key(current, webAttempt) {
-                                    AndroidView(
-                                        factory = { openBrowser(current) },
-                                        modifier = Modifier.fillMaxSize(),
-                                        onRelease = { view ->
-                                            if (browser === view) browser = null
-                                            view.destroy()
-                                        },
-                                    )
-                                }
-                                val issue = webIssue
-                                if (issue != null) WorkspaceStatus(issue, retry = ::retryWorkspace)
-                                else if (webLoading) WorkspaceStatus(R.string.opening, progress = null, busy = true)
-                                else if (webRefreshing) AnimatedGoLogo(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(36.dp))
+                            val web = webAddress
+                            if (web == null) {
+                                val api = remember(current.address) { ChatApi(current.address) }
+                                NativeChat(
+                                    api, nativeChat, current.local,
+                                    workspaceLabel = if (current.local) stringResource(R.string.chat_on_phone)
+                                        else current.address.authority.orEmpty(),
+                                    dark = dark,
+                                    openWeb = { path -> showWeb(current.address, path) },
+                                )
+                            } else {
+                                WorkspaceWeb(current, web)
                             }
                         }
                     }
@@ -147,6 +172,74 @@ class MainActivity : ComponentActivity() {
                     },
                 )
             }
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (webAddress == null) return super.dispatchTouchEvent(event)
+        modeGesture.onTouchEvent(event)
+        if (!switchOnTouchUp) return super.dispatchTouchEvent(event)
+        switchOnTouchUp = false
+
+        val cancel = MotionEvent.obtain(event)
+        cancel.action = MotionEvent.ACTION_CANCEL
+        try {
+            super.dispatchTouchEvent(cancel)
+        } finally {
+            cancel.recycle()
+        }
+        showNativeChat()
+        return true
+    }
+
+    private fun isWebTitleArea(event: MotionEvent): Boolean {
+        // Observe the WebView's title area so single taps and drags still
+        // reach the page, including its own navigation controls.
+        val decor = window.decorView
+        val top = decor.rootWindowInsets
+            ?.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout())?.top ?: 0
+        val bottom = top + 48 * resources.displayMetrics.density
+        return event.y >= top && event.y < bottom && event.x in decor.width * 0.12f..decor.width * 0.65f
+    }
+
+    @Composable
+    private fun WorkspaceWeb(workspace: Screen.Workspace, address: Uri) {
+        Box(Modifier.fillMaxSize()) {
+            key(workspace, address, webAttempt) {
+                AndroidView(
+                    factory = { openBrowser(workspace, address) },
+                    modifier = Modifier.fillMaxSize(),
+                    onRelease = { view ->
+                        if (browser === view) browser = null
+                        view.destroy()
+                    },
+                )
+            }
+            val issue = webIssue
+            if (issue != null) WorkspaceStatus(issue, retry = ::retryWorkspace)
+            else if (webLoading) WorkspaceStatus(R.string.opening, progress = null, busy = true)
+            else if (webRefreshing) AnimatedGoLogo(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(36.dp))
+        }
+    }
+
+    private fun showWeb(address: Uri, path: String?) {
+        webIssue = null
+        webLoading = true
+        webRefreshing = false
+        webAddress = if (path == null) address else address.buildUpon().encodedPath(path).clearQuery().build()
+    }
+
+    private fun showNativeChat() {
+        browser?.url?.let { Uri.parse(it).chatThread() }?.let(nativeChat::select)
+        nativeChat.returnFromWeb()
+        webAddress = null
+    }
+
+    private fun backFromCurrentScreen() {
+        when {
+            webAddress != null && webIssue == null && browser?.canGoBack() == true -> browser?.goBack()
+            webAddress != null -> showNativeChat()
+            else -> goBack()
         }
     }
 
@@ -230,6 +323,8 @@ class MainActivity : ComponentActivity() {
         webIssue = null
         webLoading = true
         webRefreshing = false
+        webAddress = null
+        nativeChat = NativeChatState().apply { select(address.chatThread()) }
         screen = Screen.Workspace(address, local)
     }
 
@@ -241,11 +336,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun openBrowser(workspace: Screen.Workspace): WebView {
-        val origin = workspace.address
+    private fun openBrowser(workspace: Screen.Workspace, origin: Uri): WebView {
         val view = RefreshableWebView(
             context = this,
-            canRefresh = { screen == workspace && !webLoading && !webRefreshing && webIssue == null },
+            canRefresh = { screen == workspace && webAddress != null && !webLoading && !webRefreshing && webIssue == null },
             refresh = {
                 webRefreshing = true
                 browser?.reload()
@@ -268,8 +362,7 @@ class MainActivity : ComponentActivity() {
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
-                val outsideOrigin = url.scheme != origin.scheme || !url.host.equals(origin.host, ignoreCase = true) ||
-                    url.effectivePort() != origin.effectivePort() || url.userInfo != null
+                val outsideOrigin = !url.isSameOriginAs(origin)
                 if (outsideOrigin && request.isForMainFrame && webLoading && browser === view && screen == workspace) {
                     webIssue = R.string.workspace_redirect
                 }
@@ -294,6 +387,15 @@ class MainActivity : ComponentActivity() {
         view.loadUrl(origin.toString())
         return view
     }
+
+    private fun Uri.chatThread(): ChatThread? {
+        val segments = pathSegments
+        return if (segments.size == 2 && segments[0] == "threads") ChatThread(segments[1], null) else null
+    }
+
+    private fun Uri.isSameOriginAs(origin: Uri): Boolean =
+        scheme == origin.scheme && host.equals(origin.host, ignoreCase = true) &&
+            effectivePort() == origin.effectivePort() && userInfo == null
 
     private fun Uri.effectivePort(): Int = if (port != -1) port else if (scheme == "https") 443 else 80
 
