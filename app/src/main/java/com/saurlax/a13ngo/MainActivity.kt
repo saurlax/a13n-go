@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +31,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.saurlax.a13ngo.LocalRuntime.Stage
 import java.io.IOException
@@ -51,6 +55,7 @@ class MainActivity : ComponentActivity() {
     private var browser: WebView? = null
     private var webIssue: Int? by mutableStateOf(null)
     private var webLoading by mutableStateOf(false)
+    private var webRefreshing by mutableStateOf(false)
     private var webAttempt by mutableIntStateOf(0)
     private var confirmStop by mutableStateOf(false)
     private var remoteLink by mutableStateOf("")
@@ -97,9 +102,9 @@ class MainActivity : ComponentActivity() {
                                 onConnect = ::connectRemote,
                             )
                         }
-                        is Screen.Starting -> {
-                            GoHeader(R.string.local_title, ::goBack)
+                        is Screen.Starting -> Box(Modifier.fillMaxSize()) {
                             WorkspaceStatus(current.stage.label, current.stage.progress / 100f)
+                            GoHeader(R.string.local_title, ::goBack)
                         }
                         is Screen.StartupFailed -> {
                             GoHeader(R.string.local_title, ::goBack)
@@ -121,6 +126,7 @@ class MainActivity : ComponentActivity() {
                                 val issue = webIssue
                                 if (issue != null) WorkspaceStatus(issue, retry = ::retryWorkspace)
                                 else if (webLoading) WorkspaceStatus(R.string.opening, progress = null, busy = true)
+                                else if (webRefreshing) AnimatedGoLogo(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(36.dp))
                             }
                         }
                     }
@@ -223,19 +229,28 @@ class MainActivity : ComponentActivity() {
     private fun showWorkspace(address: Uri, local: Boolean) {
         webIssue = null
         webLoading = true
+        webRefreshing = false
         screen = Screen.Workspace(address, local)
     }
 
     private fun retryWorkspace() {
         webIssue = null
         webLoading = true
+        webRefreshing = false
         webAttempt++
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun openBrowser(workspace: Screen.Workspace): WebView {
         val origin = workspace.address
-        val view = WebView(this)
+        val view = RefreshableWebView(
+            context = this,
+            canRefresh = { screen == workspace && !webLoading && !webRefreshing && webIssue == null },
+            refresh = {
+                webRefreshing = true
+                browser?.reload()
+            },
+        )
         browser = view
         view.settings.apply {
             javaScriptEnabled = true
@@ -245,7 +260,10 @@ class MainActivity : ComponentActivity() {
         }
         view.webViewClient = object : WebViewClient() {
             override fun onPageCommitVisible(view: WebView, url: String) {
-                if (browser === view && screen == workspace) webLoading = false
+                if (browser === view && screen == workspace) {
+                    webLoading = false
+                    webRefreshing = false
+                }
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -260,6 +278,7 @@ class MainActivity : ComponentActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame && browser === view && screen == workspace) {
+                    webRefreshing = false
                     webIssue = if (error.errorCode == ERROR_FAILED_SSL_HANDSHAKE) R.string.workspace_tls
                     else R.string.workspace_unavailable
                 }
@@ -267,6 +286,7 @@ class MainActivity : ComponentActivity() {
 
             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                 if (request.isForMainFrame && browser === view && screen == workspace) {
+                    webRefreshing = false
                     webIssue = R.string.workspace_server_error
                 }
             }

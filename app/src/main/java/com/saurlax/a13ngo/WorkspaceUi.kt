@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,12 +44,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 private val workspaceColors = lightColorScheme(
@@ -213,21 +217,39 @@ internal fun WorkspaceStatus(
     details: String? = null,
     retry: (() -> Unit)? = null,
 ) {
-    WorkspaceColumn {
-        Spacer(Modifier.height(30.dp))
-        Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
-        if (progress != null || busy) {
-            Spacer(Modifier.height(18.dp))
-            if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-        }
-        if (!details.isNullOrBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (retry != null) {
-            Spacer(Modifier.height(18.dp))
-            Button(onClick = retry) { Text(stringResource(R.string.retry)) }
+    val loading = progress != null || busy
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (loading) {
+                AnimatedGoLogo(Modifier.size(88.dp))
+                Spacer(Modifier.height(22.dp))
+                val bar = Modifier.width(168.dp).height(6.dp)
+                if (progress == null) LinearProgressIndicator(modifier = bar)
+                else LinearProgressIndicator(progress = { progress }, modifier = bar, gapSize = 0.dp,
+                    drawStopIndicator = {})
+                Spacer(Modifier.height(14.dp))
+            }
+            Text(
+                stringResource(title),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = if (loading) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (!details.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (retry != null) {
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = retry) { Text(stringResource(R.string.retry)) }
+            }
         }
     }
 }

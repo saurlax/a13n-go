@@ -3,12 +3,8 @@ package com.saurlax.a13ngo.mobile
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Typeface
-import android.graphics.drawable.AnimatedVectorDrawable
-import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.text.TextUtils
@@ -18,15 +14,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
-import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.saurlax.a13ngo.A13nLogoView
 import com.saurlax.a13ngo.R
-import kotlin.math.cos
 import kotlin.math.roundToInt
 
 internal class MobileCapsule(
@@ -142,7 +137,7 @@ internal class MobileCapsule(
     private var awaitingApproval = false
     private var caption: CharSequence = app
     init {
-        panel.addView(Beacon(context).apply {
+        panel.addView(A13nLogoView(context, capsule = true).apply {
             contentDescription = context.getString(R.string.mobile_move)
             setOnClickListener { window.swapEdges() }
         }, dp(48), dp(48))
@@ -211,53 +206,4 @@ internal class MobileCapsule(
     }
 
     fun dismiss() = window.dismiss()
-}
-
-private class Beacon(context: Context) : View(context) {
-    private val logo = (context.getDrawable(R.drawable.live_mobile_logo) as AnimatedVectorDrawable).apply {
-        callback = this@Beacon
-        setBounds(-18, -18, 18, 18)
-    }
-
-    override fun verifyDrawable(who: Drawable) = who === logo || super.verifyDrawable(who)
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val animation = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 3200
-        repeatCount = ValueAnimator.INFINITE
-        interpolator = LinearInterpolator()
-        addUpdateListener { invalidate() }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (ValueAnimator.areAnimatorsEnabled()) {
-            animation.start()
-            logo.start()
-        }
-    }
-
-    override fun onDetachedFromWindow() {
-        logo.stop()
-        animation.cancel()
-        super.onDetachedFromWindow()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val phase = animation.animatedFraction
-        val pulse = (1f - cos(phase * 2f * Math.PI.toFloat())) / 2
-        canvas.translate(width / 2f, height / 2f)
-        canvas.scale(width / 48f, height / 48f)
-        paint.style = Paint.Style.FILL
-        paint.color = 0x444F46E5
-        canvas.drawCircle(0f, 0f, 20f + pulse * 3, paint)
-        paint.color = Color.WHITE
-        canvas.drawCircle(0f, 0f, 16f, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 2f
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.color = 0xFFAEA2FF.toInt()
-        canvas.drawArc(-19f, -19f, 19f, 19f, 360f * phase - 90f, 85f + pulse * 90, false, paint)
-        logo.draw(canvas)
-    }
 }
