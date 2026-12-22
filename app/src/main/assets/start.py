@@ -39,7 +39,7 @@ def run(*args):
 
 print(f"Debian {Path('/etc/debian_version').read_text().strip()} / {platform.machine()}")
 print(f"Python {platform.python_version()} · Checking Harness UI…")
-run("uv", "pip", "install", "--python", sys.executable, "--no-cache", "--link-mode", "copy", "a13n-harness-ui==0.64.2")
+run("uv", "pip", "install", "--python", sys.executable, "--no-cache", "--link-mode", "copy", "a13n-harness-ui==1.1.0")
 
 import certifi
 import pydantic_core
