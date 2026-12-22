@@ -1,5 +1,24 @@
 <resources>
     <string name="retry">重试</string>
+    <string name="workspace_choose">选择 Harness 的运行位置。</string>
+    <string name="local_title">在本机运行</string>
+    <string name="local_description">在手机上准备 Linux 工作区，并使用 Live Mobile。</string>
+    <string name="remote_title">连接远程主机</string>
+    <string name="remote_description">打开电脑或服务器上的 Harness UI。</string>
+    <string name="remote_heading">连接 Harness UI</string>
+    <string name="remote_hint">输入 Harness UI 服务器的 HTTPS 地址。</string>
+    <string name="remote_address">服务器地址</string>
+    <string name="remote_key">API Key（可选）</string>
+    <string name="remote_invalid">请输入有效的 HTTPS 地址。</string>
+    <string name="remote_connect">连接</string>
+    <string name="local_failed">本机启动失败</string>
+    <string name="local_stop_title">停止本机 Harness？</string>
+    <string name="local_stop_description">这会结束本机正在运行的任务和 Live Mobile 会话。</string>
+    <string name="local_stop">停止并返回</string>
+    <string name="workspace_unavailable">无法连接 Harness UI，请检查网络和服务器地址。</string>
+    <string name="workspace_server_error">服务器未能加载 Harness UI，请检查地址和服务状态。</string>
+    <string name="workspace_tls">安全连接失败，请检查服务器的 TLS 配置。</string>
+    <string name="workspace_redirect">服务器重定向到了其他地址，请使用最终的 HTTPS 地址连接。</string>
     <string name="starting">正在准备运行环境…</string>
     <string name="checking">正在检查依赖…</string>
     <string name="downloading">正在下载依赖…</string>

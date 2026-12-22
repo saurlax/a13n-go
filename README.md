@@ -2,20 +2,25 @@
 
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84)](https://developer.android.com/about/versions/11)
 
-a13n Go runs [Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui)
-directly on your Android phone. Your agent can run shell commands, use Python,
-and work with files in a local Linux workspace. When you use a cloud model,
-the app sends model requests to your chosen provider.
+a13n Go opens [Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui)
+on your Android phone. Choose a local Linux workspace or connect to Harness UI
+on a computer or server. Choose the local workspace to use Live Mobile on this phone.
 
 ## Getting started
 
 1. Install the APK on an ARM64 device running Android 11 or later. To build
    the APK yourself, see [Development](#development).
-2. Open **a13n Go** and stay online while the app downloads and installs
-   Harness UI and its dependencies. If installation fails, tap **Retry startup**.
-3. In **Set up Harness**, choose **API Key**, select your provider, and save
+2. Open **a13n Go** and select **Run on this phone** or **Connect to remote**.
+   For a remote workspace, enter your Harness UI server’s HTTPS address.
+   Leave the instance API key blank when the server allows passwordless access.
+   You can also paste a Harness UI HTTPS sign-in link.
+   See the [Harness UI server guide](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/running-webui.md)
+   for HTTPS setup. The rest of these steps apply to the local workspace.
+3. Stay online while the app downloads and installs
+   Harness UI and its dependencies. If installation fails, tap **Retry**.
+4. In **Set up Harness**, choose **API Key**, select your provider, and save
    your key. Choose a model and finish workspace setup.
-4. Start a conversation and ask the agent to run `uname -sm`, `pwd`, and
+5. Start a conversation and ask the agent to run `uname -sm`, `pwd`, and
    `python --version` to check your workspace.
 
 ## Live Mobile
