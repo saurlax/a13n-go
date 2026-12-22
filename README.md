@@ -3,8 +3,10 @@
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84)](https://developer.android.com/about/versions/11)
 
 a13n Go opens [Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui)
-on your Android phone. Choose a local Linux workspace or connect to Harness UI
-on a computer or server. Choose the local workspace to use Live Mobile on this phone.
+on Android. Local and remote workspaces open in native chat by default.
+Double-tap the chat title to switch to Web UI, or double-tap the top title
+area in Web UI to return. Swipe right on a new conversation to open its
+sidebar. Pull down to refresh the current conversation or Web UI page.
 
 ## Getting started
 
@@ -18,14 +20,15 @@ on a computer or server. Choose the local workspace to use Live Mobile on this p
    for HTTPS setup. The rest of these steps apply to the local workspace.
 3. Stay online while the app downloads and installs
    Harness UI and its dependencies. If installation fails, tap **Retry**.
-4. In **Set up Harness**, choose **API Key**, select your provider, and save
-   your key. Choose a model and finish workspace setup.
+4. Tap **Open Harness setup**. In Web UI, choose **API Key**, select a
+   provider and model, and finish setup. Double-tap the top title area to
+   return to native chat.
 5. Start a conversation and ask the agent to run `uname -sm`, `pwd`, and
    `python --version` to check your workspace.
 
 ## Live Mobile
 
-Open **Mobile** in the sidebar. Tap the model name to choose a realtime
+Switch to Web UI and open **Mobile** in its sidebar. Tap the model name to choose a realtime
 model or turn on **Play spoken replies**. Playback defaults to off each
 time the page opens. Add a realtime model in HUI settings if the list is empty.
 
@@ -69,8 +72,8 @@ either side, in a corner or at the bottom center.
 
 ## Running locally
 
-The app starts Harness UI on a private loopback port and opens it in Android
-WebView. You can disconnect your phone from the computer after installation.
+The app starts Harness UI on a private loopback port. Native chat and
+Web UI use the same conversations. You can disconnect your phone from the computer after installation.
 
 Shell commands run with the app's permissions. Use trusted projects and tools.
 Keep the app open during long tasks because Android may stop background
