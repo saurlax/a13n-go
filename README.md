@@ -86,9 +86,10 @@ workspace files, and installed packages.
 
 ## Development
 
-On macOS, install JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0, and
-Platform Tools. Set `JAVA_HOME` and `ANDROID_HOME`, add `adb` to your PATH,
-and connect a device with USB or wireless debugging enabled.
+On macOS, install JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0,
+Platform Tools, and NDK `28.2.13676358`. Set `JAVA_HOME` and `ANDROID_HOME`,
+add `adb` to your PATH, and connect a device with USB or wireless debugging
+enabled. Set `ANDROID_NDK_HOME` if the NDK is installed outside the SDK.
 
 ```sh
 ./gradlew :app:assembleDebug
@@ -98,9 +99,11 @@ adb shell am start -W -n com.saurlax.a13ngo/.MainActivity
 
 Run `./gradlew :app:lintDebug` to check the Android project.
 
-Gradle runs [prepare-runtime.sh](scripts/prepare-runtime.sh) to download and
-verify the bundled runtime. [LocalRuntime](app/src/main/java/com/saurlax/a13ngo/LocalRuntime.kt)
-unpacks it into private app storage and mounts a persistent home at `/root`.
+Gradle runs [prepare-runtime.sh](scripts/prepare-runtime.sh) to verify the
+runtime downloads and build [tawcroot](https://github.com/wmww/tawc/tree/a49a4075228f4801dadc1eee584aed33fe8ea4ce/tawcroot)
+from pinned source. [LocalRuntime](app/src/main/java/com/saurlax/a13ngo/LocalRuntime.kt)
+unpacks Debian into private app storage and uses tawcroot to bind the persistent
+home at `/root`.
 The [launcher](app/src/main/assets/start.py) installs Harness UI on the device
 and starts the server with a fresh key on each launch.
 
