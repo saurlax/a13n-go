@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application") version "9.2.1"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
 
 android {
@@ -15,10 +16,18 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    buildFeatures.compose = true
+
     packaging.jniLibs {
         useLegacyPackaging = true
         keepDebugSymbols += "**/*.so"
     }
+}
+
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2025.08.01"))
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.compose.material3:material3")
 }
 
 val runtime = rootProject.layout.projectDirectory.dir(".runtime")

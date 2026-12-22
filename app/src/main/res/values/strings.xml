@@ -1,6 +1,25 @@
 <resources>
     <string name="app_name" translatable="false">a13n Go</string>
-    <string name="retry">Retry startup</string>
+    <string name="retry">Retry</string>
+    <string name="workspace_choose">Choose where Harness runs.</string>
+    <string name="local_title">Run on this phone</string>
+    <string name="local_description">Set up a Linux workspace and use Live Mobile.</string>
+    <string name="remote_title">Connect to remote</string>
+    <string name="remote_description">Open Harness UI running on a computer or server.</string>
+    <string name="remote_heading">Connect to Harness UI</string>
+    <string name="remote_hint">Enter your Harness UI server’s HTTPS address.</string>
+    <string name="remote_address">Server URL</string>
+    <string name="remote_key">API Key (optional)</string>
+    <string name="remote_invalid">Enter a valid HTTPS URL.</string>
+    <string name="remote_connect">Connect</string>
+    <string name="local_failed">Local startup failed</string>
+    <string name="local_stop_title">Stop local Harness?</string>
+    <string name="local_stop_description">This ends active runs and Live Mobile on this phone.</string>
+    <string name="local_stop">Stop and go back</string>
+    <string name="workspace_unavailable">Couldn’t reach Harness UI. Check your connection and server address.</string>
+    <string name="workspace_server_error">The server couldn’t load Harness UI. Check the address and server status.</string>
+    <string name="workspace_tls">The secure connection failed. Check the server’s TLS configuration.</string>
+    <string name="workspace_redirect">The server redirected to another address. Use the final HTTPS address to connect.</string>
     <string name="starting">Preparing runtime…</string>
     <string name="checking">Checking dependencies…</string>
     <string name="downloading">Downloading dependencies…</string>
