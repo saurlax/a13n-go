@@ -71,12 +71,16 @@ class MainActivity : ComponentActivity() {
     private var remoteLink by mutableStateOf("")
     private var remoteKey by mutableStateOf("")
     private var invalidLink by mutableStateOf(false)
+    private var appearance by mutableStateOf(NativeAppearance.System)
     private lateinit var modeGesture: GestureDetector
     private var doubleTapAtTop = false
     private var switchOnTouchUp = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val preferences = getPreferences(MODE_PRIVATE)
+        appearance = NativeAppearance.entries.firstOrNull { it.name == preferences.getString("native_appearance", null) }
+            ?: NativeAppearance.System
         modeGesture = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(event: MotionEvent) = true
 
@@ -95,7 +99,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             GoTheme {
                 val native = screen is Screen.Workspace && webAddress == null
-                val dark = native && isSystemInDarkTheme()
+                val dark = native && when (appearance) {
+                    NativeAppearance.System -> isSystemInDarkTheme()
+                    NativeAppearance.Light -> false
+                    NativeAppearance.Dark -> true
+                }
                 LaunchedEffect(dark) {
                     val clear = android.graphics.Color.TRANSPARENT
                     val style = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
@@ -148,7 +156,13 @@ class MainActivity : ComponentActivity() {
                                     workspaceLabel = if (current.local) stringResource(R.string.chat_on_phone)
                                         else current.address.authority.orEmpty(),
                                     dark = dark,
+                                    appearance = appearance,
+                                    onAppearanceChange = { choice ->
+                                        appearance = choice
+                                        preferences.edit().putString("native_appearance", choice.name).apply()
+                                    },
                                     openWeb = { path -> showWeb(current.address, path) },
+                                    leave = ::goBack,
                                 )
                             } else {
                                 WorkspaceWeb(current, web)
@@ -236,11 +250,32 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun backFromCurrentScreen() {
+        val opened = scheduleWebEntry()
+        val current = browser?.url?.let(Uri::parse)
         when {
+            opened != null && current != null && current.isSameOriginAs(opened) &&
+                current.pathSegments == opened.pathSegments -> showNativeChat()
             webAddress != null && webIssue == null && browser?.canGoBack() == true -> browser?.goBack()
             webAddress != null -> showNativeChat()
             else -> goBack()
         }
+    }
+
+    private fun scheduleWebEntry(): Uri? {
+        val address = webAddress ?: return null
+        val path = address.pathSegments
+        return address.takeIf {
+            nativeChat.section == WorkspaceSection.Schedules && path.size == 2 && path[0] == "schedules"
+        }
+    }
+
+    private fun returnToNativeSchedules(view: WebView, workspace: Screen.Workspace, destination: Uri): Boolean {
+        val opened = scheduleWebEntry() ?: return false
+        if (browser !== view || screen != workspace || !destination.isSameOriginAs(opened) ||
+            destination.pathSegments != listOf("schedules")
+        ) return false
+        showNativeChat()
+        return true
     }
 
     private fun goBack() {
@@ -360,8 +395,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                // Harness uses history.pushState for its own back link.
+                returnToNativeSchedules(view, workspace, Uri.parse(url))
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
+                if (request.isForMainFrame && returnToNativeSchedules(view, workspace, url)) return true
                 val outsideOrigin = !url.isSameOriginAs(origin)
                 if (outsideOrigin && request.isForMainFrame && webLoading && browser === view && screen == workspace) {
                     webIssue = R.string.workspace_redirect
