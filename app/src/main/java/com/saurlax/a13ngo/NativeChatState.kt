@@ -13,6 +13,10 @@ internal class NativeChatState {
     var draft by mutableStateOf("")
     var writing by mutableStateOf(false)
         private set
+    var changingModel by mutableStateOf(false)
+        private set
+    var draftModelId by mutableStateOf<String?>(null)
+        private set
     var refresh by mutableIntStateOf(0)
         private set
     var refreshing by mutableStateOf(false)
@@ -43,7 +47,7 @@ internal class NativeChatState {
         section = null
         if (thread?.id == selected?.id && thread != null) return
         draft = ""
-
+        draftModelId = null
         reset(thread)
     }
 
@@ -129,17 +133,39 @@ internal class NativeChatState {
         }
     }
 
+    suspend fun chooseModel(api: ChatApi, modelId: String?) {
+        if (writing || running || changingModel) return
+        val thread = selected
+        if (thread == null) {
+            draftModelId = modelId
+            return
+        }
+        val configuration = details?.modelConfiguration ?: return
+        if (!configuration.canChange || configuration.version == 0 || configuration.modelId == modelId) return
+        changingModel = true
+        actionIssue = null
+        try {
+            chatRequest({ if (selected?.id == thread.id) actionIssue = it }) {
+                val updated = api.changeModel(thread.id, configuration.version, modelId)
+                if (selected?.id == thread.id) details = details?.copy(model = null, modelConfiguration = updated)
+            }
+        } finally {
+            changingModel = false
+            if (selected?.id == thread.id) retry()
+        }
+    }
+
     suspend fun send(api: ChatApi) {
         val text = draft.trim()
-        if (text.isEmpty() || writing || running || !canSend) return
+        if (text.isEmpty() || writing || running || changingModel || !canSend) return
         writing = true
         actionIssue = null
         operation = null
         try {
             chatRequest({ actionIssue = it }) {
-                val thread = selected ?: api.create().also {
+                val thread = selected ?: api.create(draftModelId).also {
                     reset(it)
-
+                    draftModelId = null
                 }
                 receipt = api.submit(thread.id, text)
                 draft = ""

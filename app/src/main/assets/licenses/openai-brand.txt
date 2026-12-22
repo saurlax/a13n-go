@@ -1,0 +1,4 @@
+The OpenAI model icon is rendered from OAI_OpenAI-Blossom_Black.svg,
+distributed in the official OpenAI logo kit. The original transparent
+margin is cropped to fit the icon slot.
+https://openai.com/brand/

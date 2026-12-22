@@ -159,4 +159,8 @@
     <string name="inbox_close">Close</string>
     <string name="inbox_open_thread">Open conversation</string>
     <string name="settings_projects">Projects</string>
+    <string name="chat_choose_model">Choose model</string>
+    <string name="chat_model_default">Agent default</string>
+    <string name="chat_search_models">Search models</string>
+    <string name="chat_models_empty">No models found.</string>
 </resources>
