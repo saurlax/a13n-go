@@ -69,6 +69,7 @@ internal enum class WorkspaceSection(@param:StringRes val label: Int) {
     Search(R.string.nav_search),
     Inbox(R.string.nav_inbox),
     Schedules(R.string.nav_schedules),
+    Mobile(R.string.nav_mobile),
     Settings(R.string.nav_settings),
 }
 
@@ -81,11 +82,13 @@ internal enum class NativeAppearance(@param:StringRes val label: Int) {
 @Composable
 internal fun WorkspaceQuickLinks(
     open: (WorkspaceSection) -> Unit,
+    mobile: (() -> Unit)?,
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)) {
         Shortcut(ShortcutIcon.Search, R.string.nav_search, Modifier.weight(1f)) { open(WorkspaceSection.Search) }
         Shortcut(ShortcutIcon.Inbox, R.string.nav_inbox, Modifier.weight(1f)) { open(WorkspaceSection.Inbox) }
         Shortcut(ShortcutIcon.Calendar, R.string.nav_plans, Modifier.weight(1f)) { open(WorkspaceSection.Schedules) }
+        if (mobile != null) Shortcut(ShortcutIcon.Phone, R.string.nav_mobile, Modifier.weight(1f), mobile)
         Shortcut(ShortcutIcon.Settings, R.string.nav_settings, Modifier.weight(1f)) { open(WorkspaceSection.Settings) }
     }
 }
@@ -125,6 +128,7 @@ internal fun NativeWorkspacePage(
                 WorkspaceSection.Search -> WorkspaceSearch(api, onThread)
                 WorkspaceSection.Inbox -> WorkspaceInbox(api, onThread)
                 WorkspaceSection.Schedules -> WorkspaceSchedules(api, openWeb)
+                WorkspaceSection.Mobile -> NativeMobilePage(api) { openWeb("/settings/models") }
                 WorkspaceSection.Settings -> WorkspaceSettings(api, workspaceLabel, appearance, onAppearanceChange, openWeb, leave)
             }
         }
@@ -406,7 +410,7 @@ private fun <T> WorkspaceList(state: WorkspaceItems<T>, @StringRes empty: Int, c
     }
 }
 
-private enum class ShortcutIcon { Search, Inbox, Calendar, Settings, Chevron }
+private enum class ShortcutIcon { Search, Inbox, Calendar, Phone, Settings, Chevron }
 
 @Composable
 private fun ShortcutGlyph(icon: ShortcutIcon) {
@@ -433,6 +437,10 @@ private fun ShortcutGlyph(icon: ShortcutIcon) {
                 rect(4, 6, 16, 15)
                 line(4, 10, 20, 10); line(8, 3, 8, 7); line(16, 3, 16, 7)
                 line(8, 15, 12, 15)
+            }
+            ShortcutIcon.Phone -> {
+                rect(6, 3, 12, 18)
+                line(10, 18, 14, 18)
             }
             ShortcutIcon.Chevron -> {
                 line(9, 6, 15, 12)

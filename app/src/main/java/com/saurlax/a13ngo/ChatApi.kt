@@ -45,6 +45,8 @@ internal data class HistoryThread(
     val activeWorkers: Int,
 )
 
+internal data class MobileModel(val id: String, val name: String)
+
 internal data class InboxEntry(
     val id: String,
     val thread: ChatThread,
@@ -127,12 +129,31 @@ internal class ChatApi(address: Uri) {
         )
     }
 
+    fun mobileSocketRequest(): Request {
+        check(local)
+        return Request.Builder()
+            .url("$origin/api/apps/a13n-go/live")
+            .header("Origin", origin)
+            .build()
+    }
+
     fun socketAuth(): String = JSONObject().put("api_key", key ?: JSONObject.NULL).toString()
 
     fun liveChat(threadId: String): Flow<List<ChatMessage>> = chatLiveMessages(
         Request.Builder().url("$origin/api/realtime/connect").header("Origin", origin).build(),
         local, socketAuth(), threadId,
     )
+
+    suspend fun mobileModels(): List<MobileModel> =
+        JSONArray(response("/api/apps/a13n-go/models", null, "GET")).objects().map {
+            MobileModel(it.getString("id"), it.getString("name"))
+        }
+
+    suspend fun mobileAccessibilityEnabled(): Boolean =
+        request("/api/apps/a13n-go/accessibility").getBoolean("enabled")
+
+    suspend fun openMobileAccessibilitySettings(): Boolean =
+        request("/api/apps/a13n-go/accessibility/settings", JSONObject()).optBoolean("accepted")
 
     suspend fun threads(cursor: String?, search: String? = null): ChatThreadPage {
         val query = search?.let { "&query=${Uri.encode(it)}" }.orEmpty()

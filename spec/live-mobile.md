@@ -18,9 +18,10 @@ Before connecting, the Mobile page checks the native service via
 `POST /api/apps/a13n-go/accessibility/settings` to open Android settings.
 The user enables **a13n Go** manually and returns to Go to continue setup.
 
-The owner WebUI uses the HUI App SDK to list eligible models at
-`GET /api/apps/a13n-go/models` and connect to `/api/apps/a13n-go/live`
-over WebSocket. One ephemeral session can run at a time. The host sets no
+Both Mobile pages list eligible models at `GET /api/apps/a13n-go/models`
+and connect to `/api/apps/a13n-go/live` over WebSocket. Android opens the
+native Mobile page for a local workspace. The Web UI uses the HUI App SDK
+to open the same socket. One ephemeral session can run at a time. The host sets no
 fixed duration. Provider and connection limits still apply. Send `{"model":"<resource id>"}` within ten seconds. After
 `ready`, send `{"type":"text","text":"..."}` or binary signed 16-bit
 little-endian mono PCM at the reported `rate` in Hz, up to 16384 bytes per
