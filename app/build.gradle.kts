@@ -32,15 +32,19 @@ dependencies {
 }
 
 val runtime = rootProject.layout.projectDirectory.dir(".runtime")
+val ndkPath = providers.environmentVariable("ANDROID_NDK_HOME").orElse(
+    androidComponents.sdkComponents.sdkDirectory.map { it.dir("ndk/28.2.13676358").asFile.absolutePath },
+)
 val prepareRuntime by tasks.registering(Exec::class) {
     val script = rootProject.file("scripts/prepare-runtime.sh")
     inputs.file(script)
-    outputs.dirs(runtime.dir("jniLibs"), runtime.dir("assets"))
-    commandLine(script.absolutePath)
+    inputs.property("ndkPath", ndkPath)
+    outputs.dirs(runtime.dir("tawcroot-jniLibs"), runtime.dir("assets"))
+    commandLine(script.absolutePath, ndkPath.get())
 }
 
 android.sourceSets["main"].apply {
-    jniLibs.directories.add("../.runtime/jniLibs")
+    jniLibs.directories.add("../.runtime/tawcroot-jniLibs")
     assets.directories.add("../.runtime/assets")
 }
 tasks.named("preBuild") { dependsOn(prepareRuntime) }

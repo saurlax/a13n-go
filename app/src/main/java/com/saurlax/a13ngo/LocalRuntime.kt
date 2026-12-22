@@ -87,24 +87,39 @@ class LocalRuntime(private val context: Activity) {
     fun run(progress: (Stage) -> Unit, ready: (String) -> Unit) {
         prepare()
         progress(Stage.CHECKING)
-        val nativeDir = context.applicationInfo.nativeLibraryDir
+        if (stopped) return
+        val dev = Files.createTempDirectory(context.cacheDir.toPath(), "tawcroot-dev-").toFile()
+        try {
+            // tawcroot binds directories. Expose Android's device nodes through a guest /dev view.
+            for (name in listOf("null", "zero", "full", "urandom", "tty", "ptmx", "pts")) {
+                val device = File("/dev", name)
+                if (device.exists()) Files.createSymbolicLink(File(dev, name).toPath(), device.toPath())
+            }
+            for ((name, target) in mapOf(
+                "random" to "/dev/urandom", "fd" to "/proc/self/fd",
+                "stdin" to "/proc/self/fd/0", "stdout" to "/proc/self/fd/1", "stderr" to "/proc/self/fd/2",
+            )) {
+                Files.createSymbolicLink(File(dev, name).toPath(), File(target).toPath())
+            }
+            launch(dev, progress, ready)
+        } finally {
+            dev.listFiles()?.forEach { it.delete() }
+            dev.delete()
+        }
+    }
+
+    private fun launch(dev: File, progress: (Stage) -> Unit, ready: (String) -> Unit) {
+        val launcher = File(context.applicationInfo.nativeLibraryDir, "libtawcroot.so")
         val key = UUID.randomUUID().toString()
         val port = ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
         val origin = "http://127.0.0.1:$port"
-        // Android extracts only .so names. The linker needs the original SONAME.
-        val talloc = File(context.cacheDir, "libtalloc.so.2").toPath()
-        Files.deleteIfExists(talloc)
-        Files.createSymbolicLink(talloc, File(nativeDir, "libtalloc.so").toPath())
         val builder = ProcessBuilder(
-            "$nativeDir/libproot.so", "--link2symlink", "-r", root.path, "-w", "/root",
-            "--kill-on-exit", "-b", "/dev", "-b", "/proc", "-b", "${home.path}:/root",
-            "/bin/sh", "-c", "unset LD_LIBRARY_PATH; exec python -u /start.py",
-        ).redirectErrorStream(true)
+            launcher.path, "-s", "-r", root.path,
+            "-b", "${dev.path}:/dev", "-b", "/proc:/proc", "-b", "${home.path}:/root",
+            "--", "/python/bin/python", "-u", "/start.py",
+        ).directory(File(root, "root")).redirectErrorStream(true)
         builder.environment().apply {
             clear()
-            put("PROOT_LOADER", "$nativeDir/libproot-loader.so")
-            put("PROOT_TMP_DIR", context.cacheDir.path)
-            put("LD_LIBRARY_PATH", "$nativeDir:${context.cacheDir}")
             put("PATH", "/python/bin:/usr/local/bin:/usr/bin:/bin")
             put("HOME", "/root")
             put("HUI_PORT", port.toString())
@@ -163,7 +178,7 @@ class LocalRuntime(private val context: Activity) {
                     }
                 }
             }
-            if (!stopped) throw IOException("PRoot exited (${child.waitFor()})\n" + recent.joinToString("\n"))
+            if (!stopped) throw IOException("tawcroot exited (${child.waitFor()})\n" + recent.joinToString("\n"))
         } finally {
             process = null
             child.outputStream.close()

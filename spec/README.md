@@ -26,7 +26,7 @@ The bridge accepts only the app UID and the HUI process launched for this
 runtime. It exposes no HTTP listener or JavaScript interface. The bridge and
 pending requests expire with their runtime.
 
-PRoot shares Android's UID. Process checks narrow direct access, but trusted
+tawcroot runs under the Android app UID. Process checks narrow direct access, but trusted
 code inside HUI and other same-UID code are not isolated security principals.
 Native consent remains necessary. Tool results can enter HUI history and be
 sent to the selected model provider. Modules must define what they disclose.

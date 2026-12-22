@@ -9,7 +9,7 @@ body:
       label: Component
       options:
         - Android UI
-        - PRoot runtime
+        - Local Linux runtime
         - Cross-component
         - Repository tooling
     validations:
