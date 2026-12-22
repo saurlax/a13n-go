@@ -18,7 +18,7 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val runtime by lazy { LocalRuntime(applicationContext) }
+    private val runtime by lazy { LocalRuntime(this) }
     private var browser: WebView? = null
 
     private lateinit var content: FrameLayout
@@ -115,6 +115,16 @@ class MainActivity : Activity() {
             it.destroy()
         }
         browser = null
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        runtime.onScreenPermission(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        runtime.onVoicePermission(code)
     }
 
     override fun onDestroy() {

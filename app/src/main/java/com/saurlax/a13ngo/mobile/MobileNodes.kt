@@ -1,0 +1,104 @@
+package com.saurlax.a13ngo.mobile
+
+import android.content.Context
+import android.graphics.Rect
+import com.saurlax.a13ngo.R
+import android.os.Bundle
+import android.view.accessibility.AccessibilityNodeInfo as Node
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal class MobileNodes {
+    private val nodes = mutableMapOf<String, Node>()
+    private var next = 0L
+
+    fun clear() = nodes.clear()
+
+    private fun Node.bounds() = Rect().also { getBoundsInScreen(it) }
+
+    fun snapshot(root: Node, pkg: String): JSONObject {
+        clear()
+        val list = JSONArray()
+        var remaining = 240
+        fun visit(node: Node, depth: Int) {
+            remaining--
+            if (android.os.Build.VERSION.SDK_INT < 33 && !node.refresh()) return
+            if (node.packageName != pkg || node.isPassword) return
+            if (node.isVisibleToUser) {
+                val id = (++next).toString()
+                nodes[id] = node
+                val actions = JSONArray()
+                if (node.isEnabled) {
+                    for (action in node.actionList) when (action.id) {
+                        Node.ACTION_CLICK -> actions.put("tap")
+                        Node.ACTION_SCROLL_FORWARD -> actions.put("forward")
+                        Node.ACTION_SCROLL_BACKWARD -> actions.put("backward")
+                        Node.ACTION_SET_TEXT -> if (node.isEditable) actions.put("type")
+                    }
+                }
+                list.put(JSONObject().put("id", id).put("class", node.className?.toString()?.take(64))
+                    .put("text", node.text?.toString()?.take(128))
+                    .put("description", node.contentDescription?.toString()?.take(128))
+                    .put("bounds", node.bounds().flattenToString()).put("actions", actions))
+            }
+            if (depth < 24) for (index in 0 until node.childCount) {
+                if (remaining <= 0 || nodes.size >= 80) break
+                node.getChild(index)?.let { visit(it, depth + 1) }
+            }
+        }
+        visit(root, 0)
+        return JSONObject().put("package", pkg).put("nodes", list)
+    }
+
+    fun prepare(context: Context, root: Node, method: String, args: JSONObject): Input? {
+        val target = nodes[args.optString("node")]
+        clear()
+        if (target == null || root.windowId != target.windowId) return null
+        val action = when (method) {
+            "tap" -> Node.ACTION_CLICK
+            "type" -> Node.ACTION_SET_TEXT
+            "swipe" -> when (args.optString("direction")) {
+                "forward" -> Node.ACTION_SCROLL_FORWARD
+                "backward" -> Node.ACTION_SCROLL_BACKWARD
+                else -> return null
+            }
+            else -> return null
+        }
+        val text = if (method == "type") args.optString("text").also {
+            if (it.length > 120 || it.any { c -> c.isISOControl() || Character.getType(c) == Character.FORMAT.toInt() }) return null
+        } else null
+        val bounds = target.bounds()
+        val label = target.text?.toString()
+        val description = target.contentDescription?.toString()
+        val hint = target.hintText?.toString()
+        val viewId = target.viewIdResourceName
+        val className = target.className?.toString()
+        val pkg = root.packageName
+        fun valid() = target.refresh() && target.isVisibleToUser && !target.isPassword &&
+            target.isEnabled && target.packageName == pkg && target.bounds() == bounds &&
+            target.text?.toString() == label && target.contentDescription?.toString() == description &&
+            target.hintText?.toString() == hint && target.viewIdResourceName == viewId && target.className?.toString() == className &&
+            (text == null || target.isEditable) && target.actionList.any { it.id == action }
+        if (!valid()) return null
+        val title = description?.takeIf { it.isNotBlank() } ?: label?.takeIf { it.isNotBlank() }
+            ?: "${className?.substringAfterLast('.')} ${bounds.toShortString()}"
+        val prompt = when (action) {
+            Node.ACTION_SET_TEXT -> context.getString(R.string.mobile_type, title.take(80), text)
+            Node.ACTION_SCROLL_FORWARD -> context.getString(R.string.mobile_forward, title.take(80))
+            Node.ACTION_SCROLL_BACKWARD -> context.getString(R.string.mobile_backward, title.take(80))
+            else -> context.getString(R.string.mobile_tap, title.take(80))
+        }
+        val confirm = when (action) {
+            Node.ACTION_CLICK -> !MobilePolicy.navigation(label, description, viewId) || target.isCheckable
+            Node.ACTION_SET_TEXT -> !MobilePolicy.ordinaryField(label, description, hint, viewId, target.inputType)
+            else -> false
+        }
+        return Input(prompt, bounds, confirm) {
+            valid() && target.performAction(action, text?.let {
+                Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, it) }
+            })
+        }
+    }
+}
+
+internal class Input(val description: String, val bounds: Rect?, val confirm: Boolean, val perform: () -> Boolean)

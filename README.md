@@ -18,6 +18,50 @@ the app sends model requests to your chosen provider.
 4. Start a conversation and ask the agent to run `uname -sm`, `pwd`, and
    `python --version` to check your workspace.
 
+## Live Mobile
+
+Open **Mobile** in the sidebar. Tap the model name to choose a realtime
+model or turn on **Play spoken replies**. Playback defaults to off each
+time the page opens. Add a realtime model in HUI settings if the list is empty.
+
+Tap **Start Live Mobile**. If prompted, enable **a13n Go** in Android
+accessibility settings and return to Go. Confirm cross-app control and
+allow microphone access, notifications and screen sharing. Go returns to
+Home and shows a listening capsule. Try “Open Clock and switch to Stopwatch.”
+
+The microphone stays active across apps. The selected model can read
+visible controls and request individual screenshots for visual details.
+Live access follows the foreground, including Home, Settings and Go itself.
+If an app fails to appear, the assistant can inspect the current screen
+and request a tap on a visible launcher icon.
+Ask to go Home to return to the launcher while keeping Live active.
+Live can use system navigation, open notifications and quick settings,
+and use gestures such as double tap, long press, drag and pinch on a fresh
+screenshot. Available system actions depend on your device and Android version.
+
+Go does not record video or upload frames on a timer. Screenshots can
+include notifications and private information. Stop before opening
+sensitive content. The capsule shows tool activity and a short reply.
+
+Expand the capsule and tap the red square to stop. You can also stop from
+the notification or **Mobile** page. Locking the screen ends the session.
+Go sets no fixed session duration. Providers may limit or charge for usage.
+
+Live Mobile runs taps and text entry directly after session consent.
+The model is instructed to ask before sensitive actions or when your intent
+is unclear. This depends on model behavior. Answer by voice. With spoken
+replies off, read the question in the capsule.
+
+In ordinary owner chats, choose Control or read-only Guide at the first
+app launch. Ordinary Control still requires capsule approval for sensitive
+or unfamiliar controls. Expand and tap the check mark to approve.
+
+Both grants apply across apps for the current run.
+Touch the app or tap pause to take over. Tap play to resume.
+Long labels scroll automatically. Tap the text to expand both lines and tap
+again to collapse. Drag the capsule from the top center to dock it along
+either side, in a corner or at the bottom center.
+
 ## Running locally
 
 The app starts Harness UI on a private loopback port and opens it in Android
@@ -47,3 +91,5 @@ verify the bundled runtime. [LocalRuntime](app/src/main/java/com/saurlax/a13ngo/
 unpacks it into private app storage and mounts a persistent home at `/root`.
 The [launcher](app/src/main/assets/start.py) installs Harness UI on the device
 and starts the server with a fresh key on each launch.
+
+See the [a13n-go plugin specification](spec/README.md) for native modules and permissions.
