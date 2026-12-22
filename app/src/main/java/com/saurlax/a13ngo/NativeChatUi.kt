@@ -28,7 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -230,7 +229,7 @@ internal fun NativeChat(
                             ) {
                                 when {
                                     state.messages.isNotEmpty() || state.older != null || state.running -> key(thread?.id) {
-                                        ChatMessages(state) { scope.launch { state.loadOlder(api) } }
+                                        ChatMessages(state, api) { scope.launch { state.loadOlder(api) } }
                                     }
                                     state.readIssue != null -> Box(
                                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -355,32 +354,31 @@ private fun ChatLanding(
 }
 
 @Composable
-private fun ChatMessages(state: NativeChatState, loadOlder: () -> Unit) {
+private fun ChatMessages(state: NativeChatState, api: ChatApi, loadOlder: () -> Unit) {
+    val id = state.selected?.id
+    val running = state.running
+    var live by remember(api, id, running) { mutableStateOf(emptyList<ChatMessage>()) }
+    LaunchedEffect(api, id, running) {
+        if (id != null && running) api.liveChat(id).collect { live = it }
+    }
+    val rows = remember(state.messages, live) {
+        val savedToolIds = state.messages.mapNotNull { row ->
+            (row.content as? ChatContent.Tool)?.let { it.call?.id ?: it.result?.id }
+        }.toSet()
+        val additions = live.filter { row ->
+            val tool = row.content as? ChatContent.Tool
+            (tool?.call?.id ?: tool?.result?.id) !in savedToolIds
+        }
+        pairToolResults(state.messages + additions).asReversed()
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         reverseLayout = true,
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top),
     ) {
-        items(state.messages.asReversed(), key = { it.key }) { message ->
-            val user = message.role == ChatRole.User
-            val colors = MaterialTheme.colorScheme
-            val color = when (message.role) {
-                ChatRole.User -> colors.onPrimaryContainer
-                ChatRole.Assistant -> colors.onSurface
-                ChatRole.Failure -> colors.error
-            }
-            Box(Modifier.fillMaxWidth(), contentAlignment = if (user) Alignment.CenterEnd else Alignment.CenterStart) {
-                Box(if (user) Modifier.fillMaxWidth(0.86f) else Modifier, contentAlignment = Alignment.CenterEnd) {
-                    val style = if (user) {
-                        Modifier.background(colors.primaryContainer, RoundedCornerShape(20.dp, 20.dp, 5.dp, 20.dp))
-                            .padding(horizontal = 15.dp, vertical = 8.dp)
-                    } else Modifier
-                    SelectionContainer {
-                        Text(message.text, modifier = style, color = color, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
+        items(rows, key = { it.key }) { message ->
+            ChatTranscriptRow(message, api, active = state.running)
         }
         if (state.older != null) item {
             TextButton(onClick = loadOlder, enabled = !state.loadingOlder) {
