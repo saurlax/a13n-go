@@ -128,6 +128,10 @@ internal fun NativeChat(
     var setupIssue by remember { mutableStateOf<ChatIssue?>(null) }
     var setupAttempt by remember { mutableIntStateOf(0) }
     var refreshingSetup by remember { mutableStateOf(false) }
+    var catalog by remember(api) { mutableStateOf<ChatModelCatalog?>(null) }
+    var modelsIssue by remember(api) { mutableStateOf<ChatIssue?>(null) }
+    var modelAttempt by remember(api) { mutableIntStateOf(0) }
+    var showModels by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val thread = state.selected
@@ -145,9 +149,28 @@ internal fun NativeChat(
             setupAttempt++
         }
     }
-    LaunchedEffect(api, thread?.id, state.refresh, state.writing, setupNeeded) {
-        if (thread != null && !state.writing && setupNeeded == false) state.read(api, thread.id)
+    LaunchedEffect(api, setupNeeded, modelAttempt) {
+        if (setupNeeded == false) {
+            modelsIssue = null
+            chatRequest({ modelsIssue = it }) { catalog = api.chatModels() }
+        }
     }
+    LaunchedEffect(api, thread?.id, state.refresh, state.writing, state.changingModel, setupNeeded) {
+        if (thread != null && !state.writing && !state.changingModel && setupNeeded == false) state.read(api, thread.id)
+    }
+    val configuration = state.details?.modelConfiguration
+    val agentId = if (thread == null) setup?.defaultAgentId else configuration?.agentId
+    val defaultModelId = agentId?.let { catalog?.agentDefaults?.get(it) }
+    val selectedModelId = if (thread == null) state.draftModelId else configuration?.modelId
+    val choices = catalog?.models.orEmpty()
+    val defaultModel = choices.firstOrNull { it.id == defaultModelId }
+    val currentModelId = selectedModelId ?: defaultModelId
+    val currentModel = choices.firstOrNull { it.id == currentModelId }
+    val modelLabel = currentModel?.name ?: state.details?.model
+        ?: selectedModelId ?: stringResource(R.string.chat_model_default)
+    val supportsModelPicker = if (thread == null) agentId !in catalog?.externalAgents.orEmpty()
+        else configuration?.let { it.canChange && it.version > 0 } == true
+    val canPickModel = supportsModelPicker && !state.writing && !state.changingModel && !state.running
     val openThreadInWeb = { openWeb(thread?.webPath()) }
     val section = state.section
     BackHandler(enabled = section != null) { state.section = null }
@@ -172,7 +195,7 @@ internal fun NativeChat(
                         subtitle = state.details?.model ?: stringResource(
                             if (local) R.string.chat_on_phone else R.string.chat_remote_workspace,
                         ),
-                        enabled = !state.writing,
+                        enabled = !state.writing && !state.changingModel,
                         showHistory = {
                             focus.clearFocus()
                             openDrawer()
@@ -224,7 +247,15 @@ internal fun NativeChat(
                                 onDraft = { state.draft = it },
                                 running = state.running,
                                 enabled = !state.writing && state.readIssue == null,
-                                canSend = state.canSend,
+                                canSend = state.canSend && !state.changingModel,
+                                modelLabel = modelLabel,
+                                modelRoute = currentModel?.route,
+                                canPickModel = canPickModel,
+                                pickModel = {
+                                    focus.clearFocus()
+                                    showModels = true
+                                    modelAttempt++
+                                },
                                 canCancel = state.cancelReceipt != null,
                                 send = {
                                     focus.clearFocus()
@@ -237,6 +268,22 @@ internal fun NativeChat(
                 }
             }
         }
+        if (showModels) ChatModelPicker(
+            models = catalog?.models,
+            issue = modelsIssue,
+            selectedId = selectedModelId,
+            defaultModel = defaultModel,
+            onDismiss = { showModels = false },
+            retry = { modelAttempt++ },
+            openSettings = {
+                showModels = false
+                openWeb("/settings/models")
+            },
+            onChoose = { id ->
+                showModels = false
+                scope.launch { state.chooseModel(api, id) }
+            },
+        )
     }
 }
 
@@ -391,6 +438,10 @@ private fun ChatComposer(
     running: Boolean,
     enabled: Boolean,
     canSend: Boolean,
+    modelLabel: String,
+    modelRoute: String?,
+    canPickModel: Boolean,
+    pickModel: () -> Unit,
     canCancel: Boolean,
     send: () -> Unit,
     cancel: () -> Unit,
@@ -421,7 +472,21 @@ private fun ChatComposer(
             },
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                val pickerLabel = stringResource(R.string.chat_choose_model)
+                TextButton(
+                    onClick = pickModel,
+                    enabled = canPickModel,
+                    modifier = Modifier.semantics { contentDescription = pickerLabel },
+                    contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
+                ) {
+                    ChatModelIcon(modelRoute, modelLabel, 16.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(modelLabel, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge)
+                    if (canPickModel) ChatGlyph(ChatIcon.ChevronDown, LocalContentColor.current)
+                }
+            }
             val buttonLabel = stringResource(if (running) R.string.chat_stop else R.string.chat_send)
             val actionEnabled = enabled && if (running) canCancel else canSend && draft.isNotBlank()
             IconButton(
@@ -601,7 +666,7 @@ internal fun ChatIssueText(issue: ChatIssue, modifier: Modifier = Modifier) {
     Text(text, modifier, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 }
 
-private enum class ChatIcon { History, New, Close, Send, Stop }
+private enum class ChatIcon { History, New, Close, ChevronDown, Send, Stop }
 
 @Composable
 private fun ChatIconButton(icon: ChatIcon, label: Int, enabled: Boolean, click: () -> Unit) {
@@ -632,6 +697,10 @@ private fun ChatGlyph(icon: ChatIcon, color: Color, glyphSize: Dp = 22.dp) {
             ChatIcon.Close -> {
                 line(6, 6, 18, 18)
                 line(18, 6, 6, 18)
+            }
+            ChatIcon.ChevronDown -> {
+                line(8, 10, 12, 14)
+                line(12, 14, 16, 10)
             }
             ChatIcon.Send -> {
                 line(12, 19, 12, 5)

@@ -67,11 +67,27 @@ internal data class ChatMessage(val key: String, val role: ChatRole, val text: S
 
 internal data class ChatTranscript(val messages: List<ChatMessage>, val older: String?)
 
-internal data class ChatSetup(val needed: Boolean)
+internal data class ChatSetup(val needed: Boolean, val defaultAgentId: String?)
+
+internal data class ChatModel(val id: String, val name: String, val route: String)
+
+internal data class ChatModelCatalog(
+    val models: List<ChatModel>,
+    val agentDefaults: Map<String, String>,
+    val externalAgents: Set<String>,
+)
+
+internal data class ChatModelConfiguration(
+    val version: Int,
+    val agentId: String?,
+    val canChange: Boolean,
+    val modelId: String?,
+)
 
 internal data class ChatDetails(
     val thread: ChatThread,
     val model: String?,
+    val modelConfiguration: ChatModelConfiguration,
     val active: Boolean,
     val receipt: String?,
     val awaitingInput: Boolean,
@@ -92,7 +108,22 @@ internal class ChatApi(address: Uri) {
 
     suspend fun setup(): ChatSetup {
         val data = request("/api/setup")
-        return ChatSetup(data.getBoolean("needed"))
+        return ChatSetup(data.getBoolean("needed"), data.optionalString("default_agent"))
+    }
+
+    suspend fun chatModels(): ChatModelCatalog {
+        val catalog = request("/api/selectors")
+        val agents = catalog.getJSONArray("agents").objects()
+        return ChatModelCatalog(
+            models = catalog.optJSONArray("models").objects().map { item ->
+                ChatModel(item.getString("model_id"), item.getString("name"), item.getString("route"))
+            },
+            agentDefaults = agents.mapNotNull { item ->
+                item.optionalString("model_id")?.let { item.getString("agent_id") to it }
+            }.toMap(),
+            externalAgents = agents.filter { it.optString("kind") == "acp_agent" }
+                .map { it.getString("agent_id") }.toSet(),
+        )
     }
 
     suspend fun threads(cursor: String?, search: String? = null): ChatThreadPage {
@@ -173,18 +204,33 @@ internal class ChatApi(address: Uri) {
         )
     }
 
-    suspend fun create(): ChatThread = request("/api/threads", JSONObject()).thread()
+    suspend fun create(modelId: String? = null): ChatThread {
+        val body = JSONObject()
+        if (modelId != null) body.put("defaults", JSONObject().put("default_model_id", modelId))
+        return request("/api/threads", body).thread()
+    }
+
+    suspend fun changeModel(id: String, version: Int, modelId: String?): ChatModelConfiguration {
+        val patch = JSONObject().put("default_model_id", modelId ?: JSONObject.NULL)
+        return request(
+            "${threadPath(id)}/configuration",
+            JSONObject().put("expected_version", version).put("patch", patch),
+            method = "PATCH",
+        ).getJSONObject("configuration").modelConfiguration()
+    }
 
     suspend fun details(id: String): ChatDetails {
         val data = request(threadPath(id))
         val thread = data.getJSONObject("thread")
         val activity = thread.getJSONObject("root_activity")
         val model = data.optJSONObject("model_display")
+        val configuration = thread.getJSONObject("configuration").modelConfiguration()
         val actions = data.getJSONArray("available_actions")
         val allowed = List(actions.length()) { actions.getString(it) }
         return ChatDetails(
             thread.thread(),
             model?.optionalString("model_name") ?: model?.optionalString("agent_name"),
+            configuration,
             activity.getString("state") in setOf("running", "preparing"),
             activity.optionalString("receipt_id")?.takeIf { "cancel" in allowed },
             (data.optJSONArray("deferred_requests")?.length() ?: 0) > 0,
@@ -272,6 +318,16 @@ internal class ChatApi(address: Uri) {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun JSONObject.modelConfiguration(): ChatModelConfiguration {
+        val source = optJSONObject("agent_source")
+        return ChatModelConfiguration(
+            version = optInt("version"),
+            agentId = source?.optionalString("id"),
+            canChange = source?.optString("kind") == "agent",
+            modelId = optionalString("default_model_id"),
+        )
     }
 
     private fun JSONObject.thread() = ChatThread(
