@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 
 internal class NativeChatState {
+    var section by mutableStateOf<WorkspaceSection?>(null)
     var selected by mutableStateOf<ChatThread?>(null)
         private set
     var draft by mutableStateOf("")
@@ -39,6 +40,7 @@ internal class NativeChatState {
     val canSend get() = selected == null || details?.let { it.canRun && !it.awaitingInput } == true
 
     fun select(thread: ChatThread?) {
+        section = null
         if (thread?.id == selected?.id && thread != null) return
         draft = ""
 

@@ -6,7 +6,8 @@ a13n Go opens [Harness UI](https://github.com/converge-ai-labs/agent-foundation/
 on Android. Local and remote workspaces open in native chat by default.
 Double-tap the chat title to switch to Web UI, or double-tap the top title
 area in Web UI to return. Swipe right on a new conversation to open its
-sidebar. Pull down to refresh the current conversation or Web UI page.
+sidebar. Native workspaces include search, inbox, schedules, and basic
+settings. Pull down to refresh the current conversation or Web UI page.
 
 ## Getting started
 

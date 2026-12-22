@@ -1,10 +1,12 @@
 package com.saurlax.a13ngo
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,12 +68,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,7 +118,10 @@ internal fun NativeChat(
     local: Boolean,
     workspaceLabel: String,
     dark: Boolean,
+    appearance: NativeAppearance,
+    onAppearanceChange: (NativeAppearance) -> Unit,
     openWeb: (String?) -> Unit,
+    leave: () -> Unit,
 ) {
     var setup by remember { mutableStateOf<ChatSetup?>(null) }
     val setupNeeded = setup?.needed
@@ -144,12 +149,23 @@ internal fun NativeChat(
         if (thread != null && !state.writing && setupNeeded == false) state.read(api, thread.id)
     }
     val openThreadInWeb = { openWeb(thread?.webPath()) }
+    val section = state.section
+    BackHandler(enabled = section != null) { state.section = null }
+
     MaterialTheme(colorScheme = if (dark) chatDark else chatLight) {
         ConversationDrawer(
-            api, thread?.id, state::select,
-            swipeToOpen = thread == null && !state.writing,
+            api, thread?.id, state::select, onSection = { state.section = it },
+            swipeToOpen = section == null && thread == null && !state.writing,
         ) { openDrawer ->
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            if (section != null) {
+                NativeWorkspacePage(
+                    section, api, workspaceLabel, appearance, onAppearanceChange,
+                    onBack = { state.section = null },
+                    onThread = state::select,
+                    openWeb = openWeb,
+                    leave = leave,
+                )
+            } else Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     ChatHeader(
                         title = state.details?.thread?.title ?: thread?.title ?: stringResource(R.string.app_name),
@@ -434,11 +450,23 @@ private fun ConversationDrawer(
     api: ChatApi,
     selected: String?,
     onSelect: (ChatThread?) -> Unit,
+    onSection: (WorkspaceSection) -> Unit,
     swipeToOpen: Boolean,
     content: @Composable (openDrawer: () -> Unit) -> Unit,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("conversation_display", Context.MODE_PRIVATE) }
+    var grouping by remember(preferences) {
+        val stored = preferences.getString("grouping", null)
+        mutableStateOf(HistoryGrouping.entries.firstOrNull { it.name == stored } ?: HistoryGrouping.Projects)
+    }
+    var metadata by remember(preferences) {
+        val stored = preferences.getStringSet("metadata", emptySet()).orEmpty()
+        mutableStateOf(HistoryField.entries.filter { it.name in stored }.toSet())
+    }
+    var collapsedGroups by remember { mutableStateOf(emptySet<String>()) }
     val close: () -> Unit = { scope.launch { drawer.close() } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = minOf(300.dp, maxWidth * 0.84f)
@@ -456,6 +484,24 @@ private fun ConversationDrawer(
                     if (drawer.isOpen || drawer.targetValue == DrawerValue.Open) {
                         ChatHistory(
                             api, selected, onClose = close,
+                            grouping = grouping,
+                            groupBy = {
+                                grouping = it
+                                preferences.edit().putString("grouping", it.name).apply()
+                            },
+                            metadata = metadata,
+                            toggleField = { field ->
+                                metadata = if (field in metadata) metadata - field else metadata + field
+                                preferences.edit().putStringSet("metadata", metadata.map { it.name }.toSet()).apply()
+                            },
+                            collapsedGroups = collapsedGroups,
+                            toggleGroup = { id ->
+                                collapsedGroups = if (id in collapsedGroups) collapsedGroups - id else collapsedGroups + id
+                            },
+                            onSection = {
+                                close()
+                                onSection(it)
+                            },
                             onSelect = {
                                 onSelect(it)
                                 close()
@@ -474,14 +520,19 @@ private fun ChatHistory(
     api: ChatApi,
     selected: String?,
     onClose: () -> Unit,
+    grouping: HistoryGrouping,
+    groupBy: (HistoryGrouping) -> Unit,
+    metadata: Set<HistoryField>,
+    toggleField: (HistoryField) -> Unit,
+    collapsedGroups: Set<String>,
+    toggleGroup: (String) -> Unit,
+    onSection: (WorkspaceSection) -> Unit,
     onSelect: (ChatThread?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val history = remember(api) { WorkspaceItems { cursor ->
-        val page = api.threads(cursor)
-        WorkspacePage(page.threads, page.older)
-    } }
+    val history = remember(api) { WorkspaceItems(api::history) }
     LaunchedEffect(history) { history.load() }
+    val sections = remember(history.items, grouping) { groupHistory(history.items, grouping) }
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -501,27 +552,23 @@ private fun ChatHistory(
         ChatGlyph(ChatIcon.New, LocalContentColor.current)
         Text(stringResource(R.string.chat_new), Modifier.padding(start = 8.dp))
     }
+    WorkspaceQuickLinks(onSection)
     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+    HistoryDisplayMenu(grouping, groupBy, metadata, toggleField)
     RefreshPanel(history.refreshing, { scope.launch { history.pullToRefresh() } }, Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-            items(history.items.distinctBy { it.id }, key = { it.id }) { thread ->
-                val active = selected == thread.id
-                Surface(
-                    onClick = { onSelect(thread) },
-                    modifier = Modifier.fillMaxWidth().semantics { this.selected = active },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                ) {
-                    Text(
-                        thread.title ?: stringResource(R.string.chat_new),
-                        Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            sections.forEach { section ->
+                val expanded = section.id !in collapsedGroups
+                if (section.title != null || section.label != null) {
+                    item(key = section.id) { HistoryHeading(section, expanded) { toggleGroup(section.id) } }
+                }
+                if (expanded) {
+                    items(section.threads, key = { "thread:" + it.thread.id }) { row ->
+                        HistoryRow(row, selected == row.thread.id, metadata) { onSelect(row.thread) }
+                    }
                 }
             }
             item {

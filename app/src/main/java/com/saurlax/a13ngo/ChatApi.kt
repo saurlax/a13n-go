@@ -18,6 +18,47 @@ internal data class ChatThread(val id: String, val title: String?) {
 
 internal data class ChatThreadPage(val threads: List<ChatThread>, val older: String?)
 
+internal enum class HistoryStatus { Preparing, Running, Waiting, Failed, Unknown }
+
+internal data class HistoryLink(val url: String, val label: String, val title: String?)
+
+internal data class HistoryThread(
+    val thread: ChatThread,
+    val projectId: String?,
+    val projectName: String,
+    val touchedAt: String,
+    val status: HistoryStatus?,
+    val pinned: Boolean,
+    val starred: Boolean,
+    val unread: Boolean,
+    val gitBranch: String?,
+    val gitDetached: Boolean,
+    val links: List<HistoryLink>,
+    val remoteHost: Boolean,
+    val hostName: String?,
+    val additionalHosts: Int,
+    val activeWorkers: Int,
+)
+
+internal data class InboxEntry(
+    val id: String,
+    val thread: ChatThread,
+    val title: String,
+    val message: String,
+    val unread: Boolean,
+)
+
+internal data class ScheduleEntry(
+    val id: String,
+    val name: String,
+    val prompt: String,
+    val nextAt: String?,
+    val status: String,
+    val version: Int,
+) {
+    fun webPath(): String = "/schedules/${Uri.encode(id)}"
+}
+
 internal data class WorkspacePage<T>(val items: List<T>, val next: String?)
 
 internal enum class ChatRole { User, Assistant, Failure }
@@ -61,6 +102,74 @@ internal class ChatApi(address: Uri) {
             page.getJSONArray("threads").objects().filter { it.optString("role") == "ordinary" }
                 .map { it.thread() },
             page.optionalString("next_cursor"),
+        )
+    }
+
+    suspend fun history(cursor: String?): WorkspacePage<HistoryThread> {
+        val page = request(
+            "/api/threads/activity?limit=30&independent_only=true&include_active=true" +
+                "&include_pending=true&include_starred=true" + cursor.query(),
+        )
+        val rows = page.optJSONArray("active_rows").objects() +
+            page.optJSONArray("pending_rows").objects() +
+            page.optJSONArray("starred_rows").objects() +
+            page.getJSONArray("rows").objects()
+        return WorkspacePage(
+            rows.map { it.historyThread() },
+            page.optionalString("next_cursor"),
+        )
+    }
+
+    suspend fun version(): String = request("/api/status").getString("version")
+
+    suspend fun inbox(done: Boolean, cursor: String?): WorkspacePage<InboxEntry> {
+        val state = if (done) "done" else "open"
+        val before = cursor?.let { "&before=${Uri.encode(it)}" }.orEmpty()
+        val page = request("/api/inbox?state=$state&limit=30$before")
+        return WorkspacePage(
+            page.getJSONArray("items").objects().map { item ->
+                InboxEntry(
+                    id = item.getString("item_id"),
+                    thread = ChatThread(item.getString("thread_id"), item.optionalString("thread_title")),
+                    title = item.getString("title"),
+                    message = item.getString("message"),
+                    unread = item.isNull("read_at"),
+                )
+            },
+            page.optionalString("next_cursor"),
+        )
+    }
+
+    suspend fun updateInbox(id: String, done: Boolean? = null, read: Boolean? = null) {
+        val changes = JSONObject()
+        if (done != null) changes.put("done", done)
+        if (read != null) changes.put("read", read)
+        request("/api/inbox/${Uri.encode(id)}", changes, method = "PATCH")
+    }
+
+    suspend fun schedules(cursor: String?): WorkspacePage<ScheduleEntry> {
+        val page = request("/api/schedules?limit=30" + cursor.query())
+        return WorkspacePage(
+            page.getJSONArray("items").objects().map { item ->
+                ScheduleEntry(
+                    id = item.getString("schedule_id"),
+                    name = item.getString("name"),
+                    prompt = item.getString("prompt"),
+                    nextAt = item.optionalString("next_at"),
+                    status = item.getString("status"),
+                    version = item.getInt("version"),
+                )
+            },
+            page.optionalString("next_cursor"),
+        )
+    }
+
+    suspend fun setScheduleEnabled(schedule: ScheduleEntry, enabled: Boolean) {
+        val status = if (enabled) "enabled" else "paused"
+        request(
+            "/api/schedules/${Uri.encode(schedule.id)}",
+            JSONObject().put("status", status).put("expected_version", schedule.version),
+            method = "PATCH",
         )
     }
 
@@ -169,6 +278,54 @@ internal class ChatApi(address: Uri) {
         getString("thread_id"),
         optionalString("title") ?: optJSONObject("excerpt")?.optionalString("first_input"),
     )
+
+    private fun JSONObject.historyThread(): HistoryThread {
+        val thread = getJSONObject("thread")
+        val activity = thread.getJSONObject("root_activity").getString("state")
+        val outcome = thread.optJSONObject("last_execution")?.optionalString("status")
+        val status = when {
+            !isNull("pending_decision") -> HistoryStatus.Waiting
+            activity == "preparing" -> HistoryStatus.Preparing
+            activity == "running" -> HistoryStatus.Running
+            optBoolean("waiting_worker") -> HistoryStatus.Waiting
+            optInt("active_worker_count") > 0 -> HistoryStatus.Running
+            outcome == "failed" -> HistoryStatus.Failed
+            outcome == "unknown" -> HistoryStatus.Unknown
+            else -> null
+        }
+        return HistoryThread(
+            thread = thread.thread(),
+            projectId = thread.getJSONObject("configuration").optionalString("project_id"),
+            projectName = getString("project_name"),
+            touchedAt = thread.optionalString("touched_at") ?: thread.getString("created_at"),
+            status = status,
+            pinned = thread.optBoolean("pinned"),
+            starred = thread.optBoolean("starred"),
+            unread = thread.optBoolean("unread"),
+            gitBranch = optionalString("git_branch"),
+            gitDetached = optBoolean("git_detached"),
+            links = optJSONArray("url_links").objects().mapNotNull { it.historyLink() },
+            remoteHost = optBoolean("default_device_remote"),
+            hostName = optionalString("default_device_name"),
+            additionalHosts = optInt("additional_device_count"),
+            activeWorkers = optInt("active_worker_count"),
+        )
+    }
+
+    private fun JSONObject.historyLink(): HistoryLink? {
+        val url = getString("url")
+        val uri = Uri.parse(url)
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+        if (uri.scheme != "http" && uri.scheme != "https") return null
+        val artifact = optJSONObject("artifact")
+        val label = if (artifact == null) {
+            optionalString("label") ?: host.removePrefix("www.")
+        } else {
+            val prefix = if (artifact.getString("kind") == "mr") "!" else "#"
+            prefix + artifact.getInt("number")
+        }
+        return HistoryLink(url, label, artifact?.optionalString("title"))
+    }
 
     private fun String?.query() = this?.let { "&cursor=${Uri.encode(it)}" }.orEmpty()
 
