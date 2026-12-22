@@ -2,13 +2,11 @@
 
 [![Android](https://img.shields.io/badge/Android-11%2B-3DDC84)](https://developer.android.com/about/versions/11)
 
-a13n Go opens [Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui)
+a13n Go runs [Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui)
 on Android. Local and remote workspaces open in native chat by default.
-Double-tap the chat title to switch to Web UI, or double-tap the top title
-area in Web UI to return. Swipe right on a new conversation to open its
-sidebar. Tap the model name in the chat composer to choose a model.
-Native workspaces include search, inbox, schedules, and basic
-settings. Pull down to refresh the current conversation or Web UI page.
+Double-tap the native chat title to open Web UI. In Web UI, double-tap the
+title area in the top row to return to native chat. Swipe right on a new conversation to open the sidebar. Pull down to refresh a conversation, a
+workspace list, settings, or the current Web UI page.
 
 ## Getting started
 
@@ -22,21 +20,22 @@ settings. Pull down to refresh the current conversation or Web UI page.
    for HTTPS setup. The rest of these steps apply to the local workspace.
 3. Stay online while the app downloads and installs
    Harness UI and its dependencies. If installation fails, tap **Retry**.
-4. Tap **Open Harness setup**. In Web UI, choose **API Key**, select a
-   provider and model, and finish setup. Double-tap the top title area to
-   return to native chat.
+4. Tap **Open Harness setup**. In **Set up Harness**, choose **API Key**,
+   select your provider and model, and finish setup. Double-tap the title
+   area in the top row to return to native chat.
 5. Start a conversation and ask the agent to run `uname -sm`, `pwd`, and
    `python --version` to check your workspace.
 
 ## Live Mobile
 
-Switch to Web UI and open **Mobile** in its sidebar. Tap the model name to choose a realtime
-model or turn on **Play spoken replies**. Playback defaults to off each
-time the page opens. Add a realtime model in HUI settings if the list is empty.
+Choose **Mobile** in the native sidebar. Select a realtime model and turn on
+**Play spoken replies** for audio output. Playback defaults to off each time
+the page opens. Add a realtime model in HUI settings if the list is empty.
 
 Tap **Start Live Mobile**. If prompted, enable **a13n Go** in Android
-accessibility settings and return to Go. Confirm cross-app control and
-allow microphone access, notifications and screen sharing. Go returns to
+accessibility settings, return to Go, and tap **Start Live Mobile** again.
+Confirm cross-app control and allow microphone access, notifications and
+screen sharing. Go returns to
 Home and shows a listening capsule. Try “Open Clock and switch to Stopwatch.”
 
 The microphone stays active across apps. The selected model can read
@@ -74,9 +73,11 @@ either side, in a corner or at the bottom center.
 
 ## Running locally
 
-The app starts Harness UI on a private loopback port. Native chat and
-Web UI use the same conversations. Native chat displays tool progress,
-Markdown, and image attachments. You can disconnect your phone from the computer after installation.
+The app starts Harness UI on a private loopback port. Native chat and Web UI
+use the same conversations. Native chat displays tool progress, Markdown, and
+image attachments. Use Web UI for advanced settings and actions that need your
+input. You can disconnect your phone from the
+computer after installation.
 
 Shell commands run with the app's permissions. Use trusted projects and tools.
 Keep the app open during long tasks because Android may stop background

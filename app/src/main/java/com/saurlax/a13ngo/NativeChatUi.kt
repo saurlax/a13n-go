@@ -171,12 +171,13 @@ internal fun NativeChat(
         else configuration?.let { it.canChange && it.version > 0 } == true
     val canPickModel = supportsModelPicker && !state.writing && !state.changingModel && !state.running
     val openThreadInWeb = { openWeb(thread?.webPath()) }
+    val openMobile: (() -> Unit)? = if (local) ({ state.section = WorkspaceSection.Mobile }) else null
     val section = state.section
     BackHandler(enabled = section != null) { state.section = null }
 
     MaterialTheme(colorScheme = if (dark) chatDark else chatLight) {
         ConversationDrawer(
-            api, thread?.id, state::select, onSection = { state.section = it },
+            api, thread?.id, state::select, onSection = { state.section = it }, openMobile = openMobile,
             swipeToOpen = section == null && thread == null && !state.writing,
         ) { openDrawer ->
             if (section != null) {
@@ -514,6 +515,7 @@ private fun ConversationDrawer(
     selected: String?,
     onSelect: (ChatThread?) -> Unit,
     onSection: (WorkspaceSection) -> Unit,
+    openMobile: (() -> Unit)?,
     swipeToOpen: Boolean,
     content: @Composable (openDrawer: () -> Unit) -> Unit,
 ) {
@@ -565,6 +567,12 @@ private fun ConversationDrawer(
                                 close()
                                 onSection(it)
                             },
+                            openMobile = openMobile?.let { launchMobile ->
+                                {
+                                    close()
+                                    launchMobile()
+                                }
+                            },
                             onSelect = {
                                 onSelect(it)
                                 close()
@@ -590,6 +598,7 @@ private fun ChatHistory(
     collapsedGroups: Set<String>,
     toggleGroup: (String) -> Unit,
     onSection: (WorkspaceSection) -> Unit,
+    openMobile: (() -> Unit)?,
     onSelect: (ChatThread?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -615,7 +624,7 @@ private fun ChatHistory(
         ChatGlyph(ChatIcon.New, LocalContentColor.current)
         Text(stringResource(R.string.chat_new), Modifier.padding(start = 8.dp))
     }
-    WorkspaceQuickLinks(onSection)
+    WorkspaceQuickLinks(onSection, openMobile)
     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
     HistoryDisplayMenu(grouping, groupBy, metadata, toggleField)
     RefreshPanel(history.refreshing, { scope.launch { history.pullToRefresh() } }, Modifier.fillMaxSize()) {
