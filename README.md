@@ -75,7 +75,8 @@ either side, in a corner or at the bottom center.
 ## Running locally
 
 The app starts Harness UI on a private loopback port. Native chat and
-Web UI use the same conversations. You can disconnect your phone from the computer after installation.
+Web UI use the same conversations. Native chat displays tool progress,
+Markdown, and image attachments. You can disconnect your phone from the computer after installation.
 
 Shell commands run with the app's permissions. Use trusted projects and tools.
 Keep the app open during long tasks because Android may stop background

@@ -1,12 +1,17 @@
 package com.saurlax.a13ngo
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
@@ -60,10 +65,6 @@ internal data class ScheduleEntry(
 }
 
 internal data class WorkspacePage<T>(val items: List<T>, val next: String?)
-
-internal enum class ChatRole { User, Assistant, Failure }
-
-internal data class ChatMessage(val key: String, val role: ChatRole, val text: String)
 
 internal data class ChatTranscript(val messages: List<ChatMessage>, val older: String?)
 
@@ -125,6 +126,13 @@ internal class ChatApi(address: Uri) {
                 .map { it.getString("agent_id") }.toSet(),
         )
     }
+
+    fun socketAuth(): String = JSONObject().put("api_key", key ?: JSONObject.NULL).toString()
+
+    fun liveChat(threadId: String): Flow<List<ChatMessage>> = chatLiveMessages(
+        Request.Builder().url("$origin/api/realtime/connect").header("Origin", origin).build(),
+        local, socketAuth(), threadId,
+    )
 
     suspend fun threads(cursor: String?, search: String? = null): ChatThreadPage {
         val query = search?.let { "&query=${Uri.encode(it)}" }.orEmpty()
@@ -244,17 +252,11 @@ internal class ChatApi(address: Uri) {
         val messages = entries.distinctBy { it.getInt("position") }.sortedBy { it.getInt("position") }
             .flatMap { entry ->
                 val position = entry.getInt("position")
-                val parts = entry.getJSONArray("parts").objects().mapIndexedNotNull { index, item ->
-                    if (item.optJSONObject("metadata")?.optBoolean("display", true) == false) return@mapIndexedNotNull null
-                    val role = when (item.getString("kind")) {
-                        "user" -> ChatRole.User
-                        "assistant" -> ChatRole.Assistant
-                        else -> return@mapIndexedNotNull null
-                    }
-                    item.optionalString("text")?.let { ChatMessage("$position:$index", role, it) }
+                val parts = entry.getJSONArray("parts").objects().mapIndexedNotNull { index, part ->
+                    transcriptMessage("$position:$index", id, part)
                 }
                 parts + entry.optJSONArray("failures").objects().map { failure ->
-                    ChatMessage("failure:${failure.getString("id")}", ChatRole.Failure, failure.getString("message"))
+                    ChatMessage("failure:${failure.getString("id")}", ChatRole.Failure, ChatContent.Text(failure.getString("message")))
                 }
             }
         return ChatTranscript(messages.distinctBy { it.key }, page.optionalString("next_cursor"))
@@ -278,6 +280,31 @@ internal class ChatApi(address: Uri) {
     private fun threadPath(id: String) = "/api/threads/${Uri.encode(id)}"
 
     private fun operationPath(receipt: String) = "/api/operations/${Uri.encode(receipt)}"
+
+    suspend fun attachmentBitmap(attachment: ChatAttachment): Bitmap = withContext(Dispatchers.IO) {
+        val path = "${threadPath(attachment.threadId)}/attachments/${Uri.encode(attachment.id)}"
+        connection(path, "GET", "application/octet-stream") { connection ->
+            val data = connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > 10 * 1024 * 1024) throw ChatRequestException()
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(data, 0, data.size, options)
+            if (options.outWidth <= 0 || options.outHeight <= 0) throw ChatRequestException()
+            options.inJustDecodeBounds = false
+            while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 2048) {
+                options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+            }
+            BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: throw ChatRequestException()
+        }
+    }
 
     private suspend fun request(
         path: String,
