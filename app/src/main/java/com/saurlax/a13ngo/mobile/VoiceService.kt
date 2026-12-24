@@ -164,14 +164,21 @@ class VoiceService : Service() {
             VoiceSession.Work.ACTING -> R.drawable.live_acting
             VoiceSession.Work.IDLE -> R.drawable.ic_live_notice
         }
+        // Respect an explicit opt-out on devices upgraded from separate reply notifications.
+        val reply = session.reply.takeIf {
+            it.isNotEmpty() && session.canShowReply?.invoke() == true &&
+                getSystemService(NotificationManager::class.java).getNotificationChannel("live_replies")
+                    ?.importance != NotificationManager.IMPORTANCE_NONE
+        }.orEmpty()
         val detail = buildString {
-            if (work != VoiceSession.Work.IDLE) appendLine(getString(shortText))
-            appendLine(getString(status))
             if (session.toolFailed) appendLine(getString(R.string.voice_tool_failed))
+            if (reply.isNotEmpty()) appendLine(reply)
+            else if (work != VoiceSession.Work.IDLE) appendLine(getString(shortText))
+            appendLine(getString(status))
             append(getString(if (session.paused) R.string.voice_pause_detail else R.string.voice_share_detail))
         }
         return controlNotice(session.id, R.string.chat_live_mobile, shortText, detail, session.paused,
-            icon, canPause = session.recording)
+            icon, canPause = session.recording, reply = reply)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -181,7 +188,6 @@ class VoiceService : Service() {
             active = session
             session.onStop = {
                 active = null
-                getSystemService(NotificationManager::class.java).cancel(REPLY_NOTICE)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }

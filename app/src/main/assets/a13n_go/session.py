@@ -3,6 +3,7 @@
 import asyncio
 import json
 from contextlib import suppress
+from time import monotonic
 
 from a13n_harness import AgentSpec, HarnessBuilder, HarnessEvent
 from a13n_harness.capabilities import CodeActCapability, CodeActConfig
@@ -13,7 +14,8 @@ from a13n_harness_ui.model_accounts.api_keys import ApiKeyStore
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 from pydantic_ai.messages import (
-    FunctionToolResultEvent, PartEndEvent, RealtimeTurnCompleteEvent, SpeechPart, TextPart, ToolCallPart,
+    FunctionToolResultEvent, PartDeltaEvent, PartEndEvent, PartStartEvent, RealtimeInputSpeechEndEvent,
+    RealtimeResponseInterruptedEvent, RealtimeTurnCompleteEvent, SpeechPart, SpeechPartDelta, TextPart, TextPartDelta, ToolCallPart,
 )
 
 from .bridge import open_voice, request
@@ -54,25 +56,59 @@ async def observe(socket, stream, writer, history):
             await writer.drain()
 
     reply = ""
+    latest = -1
+    interrupted = -1
+    next_preview = 0.0
     async for item in stream:
         if not isinstance(item, HarnessEvent):
             continue
         event = item.event
-        if isinstance(event, PartEndEvent):
-            part = event.part
-            if isinstance(part, SpeechPart) and part.transcript:
-                if part.speaker == "assistant":
-                    reply = part.transcript
-                elif part.speaker == "user":
-                    await notify("thinking")
-                await socket.send_json({"type": part.speaker, "text": part.transcript})
-            elif isinstance(part, TextPart) and part.content:
+        if isinstance(event, RealtimeResponseInterruptedEvent):
+            # Ignore the interrupted part's closing transcript when it arrives.
+            interrupted = latest
+            reply = ""
+            next_preview = 0.0
+            await notify("idle")
+        elif isinstance(event, RealtimeInputSpeechEndEvent):
+            # Transcription can finish after the assistant has already answered.
+            await notify("thinking")
+        elif isinstance(event, (PartStartEvent, PartDeltaEvent, PartEndEvent)):
+            part = event.delta if isinstance(event, PartDeltaEvent) else event.part
+            speech = isinstance(part, (SpeechPart, SpeechPartDelta))
+            if speech and part.speaker == "user":
+                if isinstance(event, PartEndEvent) and part.transcript:
+                    await socket.send_json({"type": "user", "text": part.transcript})
+                continue
+            # Providers can re-stream a closed part after a newer answer or tool call.
+            if event.index < latest or event.index == interrupted:
+                continue
+            if isinstance(part, ToolCallPart):
+                if event.index != latest:
+                    reply = ""
+                    next_preview = 0.0
+                    await notify("acting")
+                latest = event.index
+                if isinstance(event, PartEndEvent):
+                    await socket.send_json({"type": "tool", "text": part.tool_name})
+                continue
+            previous = reply
+            if isinstance(part, TextPartDelta):
+                reply = (reply if event.index == latest else "") + part.content_delta
+            elif isinstance(part, TextPart):
                 reply = part.content
-                await socket.send_json({"type": "assistant", "text": part.content})
-            elif isinstance(part, ToolCallPart):
-                reply = ""
-                await notify("acting")
-                await socket.send_json({"type": "tool", "text": part.tool_name})
+            elif speech and part.speaker == "assistant" and part.transcript is not None:
+                reply = part.transcript
+            else:
+                continue
+            latest = event.index
+            # Defer possible tool argument echoes until the turn ends without a call.
+            if writer is not None and reply != previous and monotonic() >= next_preview:
+                text = reply.strip()
+                if text and not text.startswith(("{", "[", "```")):
+                    await notify("thinking", reply=text)
+                    next_preview = monotonic() + 0.4
+            if isinstance(event, PartEndEvent) and reply:
+                await socket.send_json({"type": "assistant", "text": reply})
         elif isinstance(event, FunctionToolResultEvent):
             result, outcome = tool_summary(event.part)
             error = result.get("error")
@@ -81,7 +117,8 @@ async def observe(socket, stream, writer, history):
             if error:
                 await socket.send_json({"type": "notice", "text": error})
         elif isinstance(event, RealtimeTurnCompleteEvent):
-            await notify("idle", reply=reply.strip()[:640])
+            await notify("idle", reply=reply.strip())
+            next_preview = 0.0
             reply = ""
             await history.save(stream)
             await socket.send_json({"type": "turn"})

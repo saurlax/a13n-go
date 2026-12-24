@@ -57,11 +57,12 @@ after action batches and on request. Go does not record video or upload frames
 on a timer. Screenshots may include notifications and other private information
 and can be sent to the model provider and saved in conversation history.
 
-While Go is in the background, each completed reply replaces the previous
-reply notification and expires after ten seconds. Text can appear on the lock
-screen, in notification history and on shared screens. Disable **Live Mobile
-replies** in Android notification settings to hide these alerts. The latest
-reply remains on the **Mobile** page during the session.
+Live replies stream into the ongoing control notification. Previews are public
+and can appear on shared screens and in notification history. They clear after
+eight seconds without an update, when a tool starts or when you pause. Android
+decides how much text to show. The latest reply remains on the **Mobile** page
+during the session. If you disabled the separate **Live Mobile replies** channel
+in an earlier version, Go keeps previews hidden.
 
 Regular owner chats can also operate apps. Go asks for cross-app access on
 the first app launch of each run. Use the notification to pause, resume or

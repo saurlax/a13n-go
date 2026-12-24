@@ -41,17 +41,25 @@ internal class VoiceSession(
     var recording = false
         private set
     var screen: ScreenCapture? = null
-    var onReply: ((String) -> Unit)? = null
+    var canShowReply: (() -> Boolean)? = null
+    var reply = ""
+        private set
+    private val expireReply = Runnable {
+        reply = ""
+        update?.invoke()
+    }
 
     private fun progress(next: Work, failed: Boolean?, reply: String) {
         if (closed || paused) return
         val warning = failed ?: (next != Work.ACTING && toolFailed)
-        if (next != work || warning != toolFailed) {
+        main.removeCallbacks(expireReply)
+        if (reply.isNotEmpty()) main.postDelayed(expireReply, 8_000)
+        if (next != work || warning != toolFailed || this.reply != reply) {
+            this.reply = reply
             work = next
             toolFailed = warning
             update?.invoke()
         }
-        if (reply.isNotBlank()) onReply?.invoke(reply)
     }
 
     private fun setInput(state: Mic) {
@@ -66,6 +74,8 @@ internal class VoiceSession(
 
     fun pauseInput() {
         work = Work.IDLE
+        main.removeCallbacks(expireReply)
+        reply = ""
         beforePause = mic
         setInput(Mic.PAUSED)
     }
@@ -129,9 +139,10 @@ internal class VoiceSession(
                     }
                     continue
                 }
-                require(size in 1..buffer.size)
-                source.readFully(buffer, 0, size)
-                val event = JSONObject(buffer.decodeToString(0, size))
+                // The local runtime sends whole replies. Audio still uses the fixed PCM buffer.
+                val message = if (size <= buffer.size) buffer else ByteArray(size)
+                source.readFully(message, 0, size)
+                val event = JSONObject(message.decodeToString(0, size))
                 val next = Work.valueOf(event.getString("state").uppercase())
                 val failed = if (event.has("failed")) event.getBoolean("failed") else null
                 val reply = event.optString("reply")
