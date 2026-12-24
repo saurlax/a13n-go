@@ -46,14 +46,16 @@ internal class MobileGesture(
     private val capsule: MobileCapsule,
     private val frame: GestureFrame,
     private val current: () -> Boolean,
-    private val finish: (Boolean) -> Unit,
+    private val finish: (error: String?) -> Unit,
 ) {
+    private fun rejected() = finish("Gesture rejected or interrupted")
+    private fun blocked() = finish("Live capsule covers this point. Use a node, or type without a node if the field is focused.")
+
     private fun point(args: JSONObject, x: String, y: String): PointF? {
         val u = args.optInt(x, -1)
         val v = args.optInt(y, -1)
-        val image = frame.imageSize
-        if (u !in 0 until image.width || v !in 0 until image.height) return null
-        return PointF(u.toFloat() * frame.bounds.width() / image.width, v.toFloat() * frame.bounds.height() / image.height)
+        if (u !in 0..1000 || v !in 0..1000) return null
+        return PointF(u * (frame.bounds.width() - 1) / 1000f, v * (frame.bounds.height() - 1) / 1000f)
     }
 
     private fun path(from: PointF, to: PointF? = null) = Path().apply {
@@ -61,25 +63,26 @@ internal class MobileGesture(
         if (to != null) lineTo(to.x, to.y)
     }
 
-    fun start(args: JSONObject) {
-        val first = point(args, "x", "y") ?: return finish(false)
+    fun start(args: JSONObject, tapDuration: Long = 60) {
+        val first = point(args, "x", "y") ?: return rejected()
         val kind = args.optString("kind")
         val hold = ViewConfiguration.getLongPressTimeout() + 150L
         val builder = GestureDescription.Builder()
         fun stroke(from: PointF, to: PointF? = null, duration: Long = 60, delay: Long = 0) {
             builder.addStroke(StrokeDescription(path(from, to), delay, duration))
         }
-        if (capsule.covers(first)) return finish(false)
+        if (capsule.covers(first)) return blocked()
         when (kind) {
-            "tap" -> stroke(first)
+            "tap" -> stroke(first, duration = tapDuration)
             "double_tap" -> {
                 stroke(first)
                 stroke(first, delay = 150)
             }
             "long_press" -> stroke(first, duration = hold)
             else -> {
-                val last = point(args, "end_x", "end_y") ?: return finish(false)
-                if (first == last || capsule.covers(last)) return finish(false)
+                val last = point(args, "end_x", "end_y") ?: return rejected()
+                if (first == last) return rejected()
+                if (capsule.covers(last)) return blocked()
                 when (kind) {
                     "swipe" -> stroke(first, last, 320)
                     "drag" -> {
@@ -91,7 +94,7 @@ internal class MobileGesture(
                     "zoom_in", "zoom_out" -> {
                         val a = PointF(first.x * .6f + last.x * .4f, first.y * .6f + last.y * .4f)
                         val b = PointF(first.x * .4f + last.x * .6f, first.y * .4f + last.y * .6f)
-                        if (capsule.covers(a) || capsule.covers(b)) return finish(false)
+                        if (capsule.covers(a) || capsule.covers(b)) return blocked()
                         if (kind == "zoom_in") {
                             stroke(a, first, 400)
                             stroke(b, last, 400)
@@ -100,7 +103,7 @@ internal class MobileGesture(
                             stroke(last, b, 400)
                         }
                     }
-                    else -> return finish(false)
+                    else -> return rejected()
                 }
             }
         }
@@ -110,13 +113,13 @@ internal class MobileGesture(
     private fun dispatch(gesture: GestureDescription, continuation: GestureDescription? = null) {
         val callback = object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(description: GestureDescription) {
-                if (continuation == null) finish(true)
+                if (continuation == null) finish(null)
                 else if (current()) dispatch(continuation)
-                else finish(false)
+                else rejected()
             }
 
-            override fun onCancelled(description: GestureDescription) = finish(false)
+            override fun onCancelled(description: GestureDescription) = rejected()
         }
-        if (!host.dispatchGesture(gesture, callback, null)) finish(false)
+        if (!host.dispatchGesture(gesture, callback, null)) rejected()
     }
 }

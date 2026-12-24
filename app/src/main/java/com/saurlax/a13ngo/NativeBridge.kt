@@ -65,21 +65,31 @@ internal class NativeBridge(private val mobile: MobileModule) : Closeable {
         val request = JSONObject(String(data, Charsets.UTF_8))
         if (request.optString("module") == "voice") return transfer(request)
         val result = CompletableFuture<JSONObject>()
-        main.post {
-            if (!closed && !result.isDone) {
-                if (request.optString("module") == "live_mobile") mobile.handle(request, result)
-                else result.complete(JSONObject().put("error", "Unknown module"))
-            }
-        }
-        // A cancelled tool closes its socket. Discard any outstanding prompt.
-        val watcher = StructPollfd().apply {
-            fd = peer.fileDescriptor
-            events = OsConstants.POLLIN.toShort()
-        }
         try {
-            while (!result.isDone) {
-                if (closed) return
-                if (Os.poll(arrayOf(watcher), 100) != 0) return
+            // A result must wake the same poll that watches for client cancellation.
+            // Closing the write end signals POLLHUP even when completion precedes poll.
+            val (reader, writer) = Os.pipe()
+            result.whenComplete { _, _ -> Os.close(writer) }
+            try {
+                val peerEvents = StructPollfd().apply {
+                    fd = peer.fileDescriptor
+                    events = OsConstants.POLLIN.toShort()
+                }
+                val ready = StructPollfd().apply { fd = reader }
+                val watchers = arrayOf(peerEvents, ready)
+                main.post {
+                    if (!closed && !result.isDone) {
+                        if (request.optString("module") == "live_mobile") mobile.handle(request, result)
+                        else result.complete(JSONObject().put("error", "Unknown module"))
+                    }
+                }
+                while (!result.isDone) {
+                    if (closed) return
+                    Os.poll(watchers, 100)
+                    if (peerEvents.revents.toInt() != 0) return
+                }
+            } finally {
+                Os.close(reader)
             }
             peer.outputStream.write("${result.get()}\n".toByteArray())
         } catch (error: ErrnoException) {
