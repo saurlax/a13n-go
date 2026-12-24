@@ -67,7 +67,17 @@ signed 32-bit integer to start recording after the model connects.
 Pause sends silence and suspends actions. Resume restores the previous
 microphone state. HUI sends zero to toggle mute, negative lengths for
 optional playback PCM and positive lengths for UTF-8 reply previews
-(up to 160 characters, 640 bytes). Pause takes priority over reply previews.
+(up to 160 characters, 640 bytes). The capsule shows the first available text
+or speech transcript and updates it as the reply streams. Longer previews
+show the latest 159 characters after an ellipsis. Tool activity and pause
+take priority over previews. Audio playback runs on a separate worker so
+a blocking audio write cannot delay the next preview.
+
+Spoken replies keep the microphone open on both speaker and headphone
+routes so users can speak during playback. Go enables Android acoustic
+echo cancellation when available. Manual mute and pause still silence
+the microphone. The model's voice activity detection uses a 450 ms end-of-speech
+silence target for voice sessions.
 
 Only the dedicated voice session receives images. Each executed `mobile_batch`
 requests one JPEG after the last action or an early stop. The model can also
@@ -243,7 +253,9 @@ inputs and that a fresh Live session restores screenshots. Inject synthesized sp
 in Clock. Check that the reply matches the display. Ask for a second
 image, pause and resume, then stop. Verify the projection, recorder and
 notification are released. Repeat with spoken replies enabled and compare
-audio output with the default silent session.
+audio output with the default silent session. Speak a new instruction
+during a spoken reply and verify that the model receives it. Check for
+unintended turns from speaker feedback on a physical device.
 
 Test binary audio input in a fresh non-voice Live connection. Stream a synthesized request
 to inspect Stopwatch without starting it, followed by silence for turn

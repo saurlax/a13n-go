@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
+import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -183,7 +184,10 @@ internal class MobileCapsule(
         show(mode)
     }
 
-    fun show(status: Int, input: Input? = null, summary: String? = null, resume: (() -> Unit)? = null, approve: (() -> Unit)? = null) {
+    fun show(
+        status: Int, input: Input? = null, summary: String? = null,
+        resume: (() -> Unit)? = null, approve: (() -> Unit)? = null, streaming: Boolean = false,
+    ) {
         val mode = context.getString(status)
         val heading = input?.description ?: summary ?: mode
         caption = if (heading == mode) app else context.getString(R.string.mobile_context, app, mode)
@@ -197,12 +201,16 @@ internal class MobileCapsule(
         action.contentDescription = context.getString(if (resume == null) R.string.mobile_pause else R.string.mobile_resume)
         action.setOnClickListener { (resume ?: pause).invoke() }
         updateControls()
-        window.show(input?.bounds)
+        window.show(input?.bounds, animate = !streaming)
     }
 
+    private var lastReplyUpdate = 0L
+
     fun reply(mode: Int, text: String) {
-        show(mode, summary = text)
-        title.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        show(mode, summary = text, streaming = true)
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastReplyUpdate > 1000) title.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        lastReplyUpdate = now
     }
 
     fun dismiss() = window.dismiss()

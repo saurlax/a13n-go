@@ -59,9 +59,9 @@ internal class CapsuleWindow(
         }
     }
 
-    fun show(target: Rect?) {
+    fun show(target: Rect?, animate: Boolean = true) {
         avoid = target
-        resize()
+        resize(animate = animate)
     }
 
     private var expanded = false
@@ -69,7 +69,7 @@ internal class CapsuleWindow(
     private val frame = Rect()
     private val destination = Rect()
 
-    fun resize(expand: Boolean = expanded) {
+    fun resize(expand: Boolean = expanded, animate: Boolean = true) {
         val toggled = expanded != expand
         expanded = expand
         val area = safeArea()
@@ -82,7 +82,7 @@ internal class CapsuleWindow(
         measure(MeasureSpec.makeMeasureSpec(minOf(area.width(), dp(if (expanded) 420 else 340)), MeasureSpec.AT_MOST),
             MeasureSpec.makeMeasureSpec(area.height(), MeasureSpec.AT_MOST))
         val end = dockBounds(area, measuredWidth, measuredHeight)
-        if (parent != null && !dragging && !isInLayout && ValueAnimator.areAnimatorsEnabled() &&
+        if (animate && parent != null && !dragging && !isInLayout && ValueAnimator.areAnimatorsEnabled() &&
             (start.width() != end.width() || start.height() != end.height()) && Rect.intersects(start, end)) {
             animateBounds(start, end, area, toggled)
             return
@@ -90,7 +90,7 @@ internal class CapsuleWindow(
         panel.reveal(1f)
         params.width = measuredWidth
         params.height = measuredHeight
-        if (!dragging) dock(area, animate = parent != null && !isInLayout)
+        if (!dragging) dock(area, animate = animate && parent != null && !isInLayout)
         else move(params.x, params.y, area)
     }
 
