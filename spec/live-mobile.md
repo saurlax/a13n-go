@@ -73,10 +73,10 @@ show the latest 159 characters after an ellipsis. Tool activity and pause
 take priority over previews. Audio playback runs on a separate worker so
 a blocking audio write cannot delay the next preview.
 
-With spoken replies enabled, Go suppresses microphone input while the
-built-in speaker plays and briefly after it drains, to keep the assistant's
-reply from triggering a new turn. Headphone routes keep listening during
-playback. The model's voice activity detection uses a 450 ms end-of-speech
+Spoken replies keep the microphone open on both speaker and headphone
+routes so users can speak during playback. Go enables Android acoustic
+echo cancellation when available. Manual mute and pause still silence
+the microphone. The model's voice activity detection uses a 450 ms end-of-speech
 silence target for voice sessions.
 
 Only the dedicated voice session receives `mobile_screenshot`. It requests
@@ -209,7 +209,9 @@ active while idle. Inject synthesized speech asking for a visual detail
 in Clock. Check that the reply matches the display. Ask for a second
 image, pause and resume, then stop. Verify the projection, recorder and
 notification are released. Repeat with spoken replies enabled and compare
-audio output with the default silent session.
+audio output with the default silent session. Speak a new instruction
+during a spoken reply and verify that the model receives it. Check for
+unintended turns from speaker feedback on a physical device.
 
 Test binary audio input in a fresh non-voice Live connection. Stream a synthesized request
 to inspect Stopwatch without starting it, followed by silence for turn
