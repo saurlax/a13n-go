@@ -88,9 +88,11 @@ def conversation_messages(messages, screenshots):
             elif isinstance(part, TextPart) and part.content:
                 parts.append(TextPart(part.content))
             elif isinstance(part, ToolCallPart):
-                parts.append(ToolCallPart(part.tool_name, tool_args(part), tool_call_id=part.tool_call_id))
+                args = tool_args(part) if part.tool_name == "mobile_batch" else {}
+                parts.append(ToolCallPart(part.tool_name, args, tool_call_id=part.tool_call_id))
             elif isinstance(part, ToolReturnPart):
-                content = tool_result(part.content)
+                # CodeAct programs and stored values can contain arbitrary screen or input text.
+                content = tool_result(part.content) if part.tool_name.startswith("mobile_") else {}
                 if part.outcome == "retried" and not content:
                     content = {"error": "Tool input validation failed"}
                 metadata = screenshots.get(part.tool_call_id)
@@ -143,12 +145,12 @@ class MobileHistory:
 
     async def capture_screenshot(self, part, supplemental=None):
         if self.detached or not isinstance(part, ToolReturnPart) or part.tool_name not in (
-            "mobile_batch", "mobile_screenshot",
+            "mobile_batch", "mobile_screenshot", "run_code",
         ) or part.tool_call_id in self.screenshots:
             return
         media = next((
-            value for source in (part.content, supplemental) if isinstance(source, (list, tuple))
-            for value in source if isinstance(value, BinaryContent) and value.media_type == "image/jpeg"
+            value for source in (supplemental, part.content) if isinstance(source, (list, tuple))
+            for value in reversed(source) if isinstance(value, BinaryContent) and value.media_type == "image/jpeg"
         ), None)
         if media is None:
             return

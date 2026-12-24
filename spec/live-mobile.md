@@ -31,6 +31,8 @@ at session end using HUI conversation checkpoints. Tool summaries include
 action targets, progress, timing and errors. Screenshots returned by tools
 are kept as attachments to their results. Go omits entered text from tool
 arguments and omits raw screen trees. Audio is represented by its transcript.
+For a CodeAct call, history retains the final returned screenshot and the
+tool name. It omits program source, arbitrary return values and stored data.
 Opening a saved conversation does not restart Live Mobile.
 
 | Mobile | Model and playback | Session consent | Capsule reply |
@@ -133,6 +135,7 @@ shutdown or run completion also end access. No grant survives a restart.
 
 | Tool | Effect |
 | --- | --- |
+| `run_code` | Voice only. Use Harness CodeAct to branch on observed controls between mobile batches. |
 | `mobile_batch` | Live only. Execute 1 to 32 ordered inputs and return progress, available controls and a screenshot. |
 | `mobile_open_app` | Launch by package name, requesting first-launch consent in ordinary chats. |
 | `mobile_snapshot` | Return a bounded view of visible, non-password nodes and available actions in the approved foreground app. |
@@ -147,6 +150,16 @@ Home sends Android's Home action and checks the foreground against the
 resolved launcher. Returning to Go opens the app instead. System actions
 depend on Android version, launcher and device support. Check the resulting
 screen before reporting success.
+
+Voice sessions enable inline Harness CodeAct with one concurrent tool call.
+The bundled Monty sandbox can invoke `mobile_batch` and `mobile_snapshot`
+through the current tool manager. Harness supplies its state tools. File
+programs are disabled. The model can still request a direct screenshot.
+Code sees structured results, including any batch error and available
+controls. Nested images reach the model when the program finishes.
+Use direct batches for predictable steps. Stop a program when a step is
+interrupted, a decision needs visual evidence or the user must confirm.
+Earlier inputs can already have taken effect when a program fails.
 
 Ordinary chats use individual input tools. Live uses `mobile_batch` for
 open, key, tap, swipe, type and gesture actions. Omitting the node for `type` targets the focused editable, non-password field.

@@ -5,6 +5,7 @@ import json
 from contextlib import suppress
 
 from a13n_harness import AgentSpec, HarnessBuilder, HarnessEvent
+from a13n_harness.capabilities import CodeActCapability, CodeActConfig
 from a13n_harness_ui.app_plugin_web import AppBackend, AppRouter
 from a13n_harness_ui.computer_models import computer_model_choice, realtime_model
 from a13n_harness_ui.configuration.models import ComputerConfiguration
@@ -196,6 +197,7 @@ async def run(ctx, socket, source, resource, model, settings, voice, speak, lang
     )
     definition = HarnessBuilder().build(
         AgentSpec(name="Live Mobile", system_prompt=(prompt,)),
+        capabilities=(CodeActCapability(CodeActConfig(programs=False, max_concurrency=1)),) if voice else (),
         definition_id="live-mobile", output_type=str, plugins=(MobilePlugin(PLUGIN, live=voice),),
     )
     stream = definition.live(model=model, model_settings=settings)
