@@ -30,7 +30,8 @@ Go saves transcripts, replies and tool summaries after completed turns and
 at session end using HUI conversation checkpoints. Tool summaries include
 action targets, progress, timing and errors. Screenshots returned by tools
 are kept as attachments to their results. Go omits entered text from tool
-arguments and omits raw screen trees. Audio is represented by its transcript.
+arguments and omits raw screen trees. An exact echo of the raw tool arguments
+immediately before the call is removed from the saved reply. Audio is represented by its transcript.
 For a CodeAct call, history retains the final returned screenshot and the
 tool name. It omits program source, arbitrary return values and stored data.
 Opening a saved conversation does not restart Live Mobile.
@@ -81,7 +82,7 @@ echo cancellation when available. Manual mute and pause still silence
 the microphone. The model's voice activity detection uses a 450 ms end-of-speech
 silence target for voice sessions.
 
-Only the dedicated voice session receives images. Each executed `mobile_batch`
+Only the dedicated voice session receives images. By default, `mobile_batch`
 requests one JPEG after the last action or an early stop. The model can also
 request one JPEG with `mobile_screenshot`. Android attaches
 an ImageReader to the session's virtual display for that request and detaches
@@ -102,7 +103,10 @@ names the target app and requests cross-app consent for the run.
 The grant has no independent timer.
 Further launches reuse the selected mode. Each launch invalidates old node IDs.
 The host checks for the requested foreground package for up to four seconds
-before reporting launch success. A timeout reports an unverified launch.
+before reporting launch success. In Live, 600 ms of continuously missing
+foreground information ends the check early. System dialogs can hide the
+accessibility tree. Both timeouts report an unverified launch and stop the
+batch. Inspect the screenshot before acting and ask before granting permissions.
 Live can then inspect the actual foreground, including Home, Settings, Go
 and windows without launcher entries. On Home the model can request a tap
 on a visible icon. Ordinary chat
@@ -136,7 +140,8 @@ shutdown or run completion also end access. No grant survives a restart.
 | Tool | Effect |
 | --- | --- |
 | `run_code` | Voice only. Use Harness CodeAct to branch on observed controls between mobile batches. |
-| `mobile_batch` | Live only. Execute 1 to 32 ordered inputs and return progress, available controls and a screenshot. |
+| `mobile_batch` | Live only. Execute 1 to 32 ordered inputs and return progress and the requested observation. |
+| `mobile_list_apps` | Live only. Search launchable apps by display name or package, or browse by page. |
 | `mobile_open_app` | Launch by package name, requesting first-launch consent in ordinary chats. |
 | `mobile_snapshot` | Return a bounded view of visible, non-password nodes and available actions in the approved foreground app. |
 | `mobile_screenshot` | Return one image on demand in a Live voice session. |
@@ -146,20 +151,40 @@ shutdown or run completion also end access. No grant survives a restart.
 | `mobile_key` | Back or return to Go. The Live batch key step also supports Home, Recents, notifications, quick settings, dismiss shade, all apps, split screen, D-pad, menu and media play/pause. |
 | Coordinate steps | Live batch only. Tap, double tap, long press, swipe, drag or zoom from a fresh screenshot. |
 
+In a Live batch, use `{"action":"open","app":"Clock"}` or supply an exact
+`package` instead of `app`. Android first checks the full localized launcher
+label, then a substring, ignoring case. A single match launches directly.
+Multiple matches or no match stop the batch and return up to ten
+`candidates` with labels and packages. Package substrings and shorter
+labels are suggestions only. The foreground check still runs after launch.
+
+During an active voice grant, `mobile_list_apps(query="", offset=0)` returns
+up to 50 `apps` with `label` and `package`, plus `next_offset` when more
+are available. The optional query matches part of either field. Label searches ignore whitespace. Go only
+includes visible, exported launcher entries from other apps. Lookup runs
+locally. The selected model can request app names and packages on demand.
+Saved tool history omits list queries, app lists and candidate lists.
+
 Home sends Android's Home action and checks the foreground against the
 resolved launcher. Returning to Go opens the app instead. System actions
 depend on Android version, launcher and device support. Check the resulting
 screen before reporting success.
 
 Voice sessions enable inline Harness CodeAct with one concurrent tool call.
-The bundled Monty sandbox can invoke `mobile_batch` and `mobile_snapshot`
+The bundled Monty sandbox can invoke `mobile_batch`, `mobile_list_apps` and `mobile_snapshot`
 through the current tool manager. Harness supplies its state tools. File
 programs are disabled. The model can still request a direct screenshot.
 Code sees structured results, including any batch error and available
 controls. Nested images reach the model when the program finishes.
+In voice sessions, a program with an empty final result gets a reminder
+to verify the current screen, even if a nested call returned images. A sandbox
+type error in code using `next()` includes guidance on selecting a unique
+match from a list. Go never reruns the program automatically.
 Use direct batches for predictable steps. Stop a program when a step is
 interrupted, a decision needs visual evidence or the user must confirm.
 Earlier inputs can already have taken effect when a program fails.
+Android binds each program to the current takeover counter. Pausing invalidates
+its remaining calls, even after Resume and between separate batches.
 
 Ordinary chats use individual input tools. Live uses `mobile_batch` for
 open, key, tap, swipe, type and gesture actions. Omitting the node for `type` targets the focused editable, non-password field.
@@ -172,16 +197,36 @@ dispatch start to the last. Android checks the window, package, rotation and dis
 between taps and stops if they change. Since the layout can change within
 a window, end the sequence before navigation or a dependent choice. Node actions match a unique
 non-numeric text or description from the latest observation. A tap can
-use a label on a child of a clickable row. Numeric references are node IDs
-and are valid only in the first step. The host checks the observation revision,
+use a label on a child of a clickable row. A batch can reuse numeric IDs from
+its starting observation while the same controls remain in the same window.
+Android refreshes the original node and checks its identity, label and action
+before dispatch. An identifiable control can move when the keyboard opens.
+Scrolling, dragging, zooming or long pressing invalidates earlier numeric
+IDs because a list may reuse the same view for a different item.
+A changed target stops the batch. The host checks the observation revision,
 window and display before continuing. Pause invalidates the revision.
 If a later node step names an exact label absent from the observation,
 Android waits 150 ms and reads the tree once more in the same window,
 package and display configuration. An existing label goes directly to
 normal validation. The extra read never retries an input.
 
-Live screenshots include the current controls when available, even on an
-early stop. Live nodes report normalized center coordinates for visible bounds
+The batch `observe` argument also applies on an early stop. The default
+`both` requests a screenshot and the current controls. Use `snapshot` for
+only the controls, `screenshot` for only the image, and `none` for progress
+alone. A failed controls-only read adds `snapshot_error`. CodeAct can use
+`snapshot` between batches to avoid sending intermediate images. Starting
+a new batch with coordinates still requires a fresh image. On Android 13
+and later, Live prefetches nodes while reading an observation and disables
+the accessibility cache before validating input.
+
+During Live, Android checks the foreground on matching window events
+during launch and Home navigation, with a 150 ms polling fallback. After
+input, a matching window event, focus or selection event for a node tap,
+or text event for typing can end the 150 ms wait early. A matching text
+readback also ends the wait. Events trigger observation and do not prove
+task success. Pause and session teardown invalidate pending callbacks.
+
+Live nodes report normalized center coordinates for visible bounds
 and expose focus, selection and checked state. Check the expected change
 after each batch. If a tap missed, choose a different target or switch
 between `tap(node)` and `tap(x,y)`. Recover from the current screen without
@@ -189,7 +234,9 @@ repeating completed or uncertain actions.
 
 A rejection, ambiguous target or interrupted sequence stops the batch.
 The result reports `accepted_count` and, on interruption, one-based
-`stopped_at`. Earlier inputs are never replayed. An unavailable capture
+`stopped_at`. Earlier inputs are never replayed. History marks an action or observation
+error as failed, retains partial progress, and marks missing results as
+interrupted. An unavailable capture
 returns `screenshot_error` alongside progress. Compare the image with the
 goal before reporting success. Inspect again if the screen is still loading.
 End the batch before a sensitive commitment requiring confirmation.
@@ -230,8 +277,8 @@ socket timeout still applies while paused.
 System gestures may not deliver an outside touch. Expand the capsule to stop.
 
 The service rechecks the grant, unlocked state, foreground package and node at
-dispatch. A new snapshot or attempted mutation invalidates previous node
-references. Screen text is untrusted content. The user should select only
+dispatch. A new observation replaces the previous IDs. An attempted mutation
+invalidates them outside the current batch. Screen text is untrusted content. The user should select only
 apps whose visible information they are willing to share.
 
 ## Outcomes
@@ -244,6 +291,16 @@ replay an input automatically. Stop cancels pending approvals, but cannot
 undo a dispatched action.
 
 ## Device checks
+
+With a test provider, run two batches in one program. Pause during the
+first batch's screenshot and resume. Verify the second batch cannot press
+Home, even if the program ignores the interruption. Repeat during a
+controls-only observation. A new program should be able to press Home.
+
+On a scrolling list with repeated buttons, scroll and then tap a numeric
+button ID from the initial observation in the same batch. Verify the tap
+is rejected for both node scrolling and coordinate swipes. On a form,
+verify typing and tapping an unchanged submit button still work together.
 
 With a test provider, open Clock, then another launcher app, return to
 Go and reopen Clock in the same run. Confirm a single consent prompt, the

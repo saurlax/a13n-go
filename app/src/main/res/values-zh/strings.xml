@@ -46,7 +46,7 @@
     <string name="mobile_resume">继续</string>
     <string name="voice_start">启动 Live Mobile</string>
     <string name="voice_accessibility_setup">请在系统「无障碍」里找到 a13n Go 并开启，返回 Go 后继续确认屏幕共享。</string>
-    <string name="voice_consent">本次会话允许 AI 读取和操作所有可见界面，包括桌面、系统设置和 Go。麦克风声音及按需截取的屏幕画面会发送给所选模型。授权后自动操作，不逐次弹窗确认。可用胶囊暂停或停止。</string>
+    <string name="voice_consent">本次会话允许 AI 读取和操作所有可见界面，包括桌面、系统设置和 Go。所选模型会收到麦克风音频，并可按需获取截图、应用名称和包名。授权后自动操作，不逐次弹窗确认。可用胶囊暂停或停止。</string>
     <string name="voice_listening">正在聆听</string>
     <string name="voice_muted">麦克风已静音</string>
     <string name="voice_end">结束语音</string>

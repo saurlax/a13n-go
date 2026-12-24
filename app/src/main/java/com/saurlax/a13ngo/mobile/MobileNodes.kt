@@ -12,8 +12,19 @@ internal class MobileNodes {
     private val nodes = mutableMapOf<String, Node>()
     private val tapTargets = mutableMapOf<Node, Node>()
     private var next = 0L
+    private var batchNodes: Map<String, Node> = emptyMap()
+
+    fun beginBatch() {
+        // Keep the original Android handles, never match a replacement by label or position.
+        batchNodes = nodes.toMap()
+    }
 
     fun clear() {
+        batchNodes = emptyMap()
+        clearObservation()
+    }
+
+    fun clearObservation() {
         nodes.clear()
         tapTargets.clear()
     }
@@ -21,7 +32,7 @@ internal class MobileNodes {
     private fun Node.bounds() = Rect().also { getBoundsInScreen(it) }
 
     fun snapshot(root: Node, pkg: String, display: Rect? = null): JSONObject {
-        clear()
+        clearObservation()
         val list = JSONArray()
         var remaining = 240
         fun visit(node: Node, depth: Int, parentTap: Node?) {
@@ -71,7 +82,7 @@ internal class MobileNodes {
         return JSONObject().put("package", pkg).put("nodes", list)
     }
 
-    private fun label(args: JSONObject) = args.optString("node").takeIf {
+    fun label(args: JSONObject) = args.optString("node").takeIf {
         args.optBoolean("batch") && it.isNotBlank() && !it.all(Char::isDigit)
     }
 
@@ -99,30 +110,38 @@ internal class MobileNodes {
         fun actionable(node: Node) = node.isEnabled && node.actionList.any { it.id == action }
         // Some rows expose the visible label on a child of the clickable node.
         val focused = args.optBoolean("batch") && method == "type" && !args.has("node")
+        val continuing = args.has("continuation") && !byLabel && !focused
         val source = if (focused) root.findFocus(Node.FOCUS_INPUT) else if (byLabel) nodes.values.singleOrNull {
             it.matches(reference) && (actionable(it) || (action == Node.ACTION_CLICK && it in tapTargets))
-        } else if (!args.has("continuation")) nodes[reference] else null
+        } else if (continuing) batchNodes[reference] else nodes[reference]
         val target = if (source != null && byLabel && action == Node.ACTION_CLICK) tapTargets[source] ?: source else source
-        clear()
+        clearObservation()
         if (source == null || target == null || root.windowId != target.windowId) return null
         val text = if (method == "type") args.optString("text").also {
             if (it.length > 120 || it.any { c -> c.isISOControl() || Character.getType(c) == Character.FORMAT.toInt() }) return null
         } else null
-        val bounds = target.bounds()
         val label = target.text?.toString()
         val description = target.contentDescription?.toString()
         val hint = target.hintText?.toString()
         val viewId = target.viewIdResourceName
         val className = target.className?.toString()
         val pkg = root.packageName
-        fun valid() = (source === target || (source.refresh() && source.isVisibleToUser && !source.isPassword &&
+        val uniqueId = if (android.os.Build.VERSION.SDK_INT >= 33) target.uniqueId else null
+        // A keyboard can move a control. Only accept that move for an identifiable
+        // original node, then freeze its new bounds through the final dispatch check.
+        val canMove = continuing && (uniqueId != null || viewId != null ||
+            !label.isNullOrBlank() || !description.isNullOrBlank() || !hint.isNullOrBlank())
+        fun valid(bounds: Rect?) = (source === target || (source.refresh() && source.isVisibleToUser && !source.isPassword &&
             source.windowId == target.windowId && source.packageName == pkg && source.matches(reference))) &&
             target.refresh() && (!focused || target.isFocused) && target.isVisibleToUser && !target.isPassword &&
-            target.isEnabled && target.packageName == pkg && target.bounds() == bounds &&
+            target.isEnabled && target.packageName == pkg && target.windowId == root.windowId &&
+            (bounds == null || target.bounds() == bounds) &&
+            (android.os.Build.VERSION.SDK_INT < 33 || target.uniqueId == uniqueId) &&
             target.text?.toString() == label && target.contentDescription?.toString() == description &&
             target.hintText?.toString() == hint && target.viewIdResourceName == viewId && target.className?.toString() == className &&
             (text == null || target.isEditable) && target.actionList.any { it.id == action }
-        if (!valid()) return null
+        if (!valid(if (canMove) null else target.bounds())) return null
+        val bounds = target.bounds()
         val title = description?.takeIf { it.isNotBlank() } ?: label?.takeIf { it.isNotBlank() }
             ?: "${className?.substringAfterLast('.')} ${bounds.toShortString()}"
         val prompt = when (action) {
@@ -136,12 +155,19 @@ internal class MobileNodes {
             Node.ACTION_SET_TEXT -> !MobilePolicy.ordinaryField(label, description, hint, viewId, target.inputType)
             else -> false
         }
-        return Input(prompt, bounds, confirm) {
-            valid() && target.performAction(action, text?.let {
+        // Some editors publish the new value synchronously without a text-change event.
+        return Input(prompt, bounds, confirm, textApplied = {
+            text != null && target.refresh() && target.isVisibleToUser && !target.isPassword &&
+                target.packageName == pkg && target.text?.toString() == text
+        }) {
+            valid(bounds) && target.performAction(action, text?.let {
                 Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, it) }
             })
         }
     }
 }
 
-internal class Input(val description: String, val bounds: Rect?, val confirm: Boolean, val perform: () -> Boolean)
+internal class Input(
+    val description: String, val bounds: Rect?, val confirm: Boolean,
+    val textApplied: () -> Boolean = { false }, val perform: () -> Boolean,
+)
