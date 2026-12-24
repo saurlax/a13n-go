@@ -16,7 +16,7 @@ accessibility snapshots and, in a voice session, on-demand screenshots.
 Both Mobile pages list eligible models at `GET /api/apps/a13n-go/models`
 and connect to `/api/apps/a13n-go/live` over WebSocket. Android opens the
 native Mobile page for a local workspace. The Web UI uses the HUI App SDK
-to open the same socket. One ephemeral session can run at a time. The host sets no
+to open the same socket. One Live session can run at a time. The host sets no
 fixed duration. Provider and connection limits still apply. Send `{"model":"<resource id>"}` within ten seconds. After
 `ready`, send `{"type":"text","text":"..."}` or binary signed 16-bit
 little-endian mono PCM at the reported `rate` in Hz, up to 16384 bytes per
@@ -24,6 +24,14 @@ frame in a non-voice session. The page shows the model and a single start or sto
 Sending `{"type":"stop"}` or disconnecting ends the run and releases
 sharing. Returning to Go keeps the current grant and connection available
 for subsequent commands. Live can inspect Go's window. Ordinary chats cannot.
+
+Each Live session with recorded activity has a visible projectless conversation.
+Go saves transcripts, replies and tool summaries after completed turns and
+at session end using HUI conversation checkpoints. Tool summaries include
+action targets, progress, timing and errors. Screenshots returned by tools
+are kept as attachments to their results. Go omits entered text from tool
+arguments and omits raw screen trees. Audio is represented by its transcript.
+Opening a saved conversation does not restart Live Mobile.
 
 | Mobile | Model and playback | Session consent | Capsule reply |
 | --- | --- | --- | --- |
