@@ -10,9 +10,13 @@ import org.json.JSONObject
 
 internal class MobileNodes {
     private val nodes = mutableMapOf<String, Node>()
+    private val tapTargets = mutableMapOf<Node, Node>()
     private var next = 0L
 
-    fun clear() = nodes.clear()
+    fun clear() {
+        nodes.clear()
+        tapTargets.clear()
+    }
 
     private fun Node.bounds() = Rect().also { getBoundsInScreen(it) }
 
@@ -20,7 +24,8 @@ internal class MobileNodes {
         clear()
         val list = JSONArray()
         var remaining = 240
-        fun visit(node: Node, depth: Int) {
+        fun visit(node: Node, depth: Int, parentTap: Node?) {
+            var tap = parentTap
             remaining--
             if (android.os.Build.VERSION.SDK_INT < 33 && !node.refresh()) return
             if (node.packageName != pkg || node.isPassword) return
@@ -30,12 +35,16 @@ internal class MobileNodes {
                 val actions = JSONArray()
                 if (node.isEnabled) {
                     for (action in node.actionList) when (action.id) {
-                        Node.ACTION_CLICK -> actions.put("tap")
+                        Node.ACTION_CLICK -> {
+                            actions.put("tap")
+                            tap = node
+                        }
                         Node.ACTION_SCROLL_FORWARD -> actions.put("forward")
                         Node.ACTION_SCROLL_BACKWARD -> actions.put("backward")
                         Node.ACTION_SET_TEXT -> if (node.isEditable) actions.put("type")
                     }
                 }
+                if (tap != null && tap !== node) tapTargets[node] = tap
                 list.put(JSONObject().put("id", id).put("class", node.className?.toString()?.take(64))
                     .put("text", node.text?.toString()?.take(128))
                     .put("description", node.contentDescription?.toString()?.take(128))
@@ -43,17 +52,14 @@ internal class MobileNodes {
             }
             if (depth < 24) for (index in 0 until node.childCount) {
                 if (remaining <= 0 || nodes.size >= 80) break
-                node.getChild(index)?.let { visit(it, depth + 1) }
+                node.getChild(index)?.let { visit(it, depth + 1, tap) }
             }
         }
-        visit(root, 0)
+        visit(root, 0, null)
         return JSONObject().put("package", pkg).put("nodes", list)
     }
 
     fun prepare(context: Context, root: Node, method: String, args: JSONObject): Input? {
-        val target = nodes[args.optString("node")]
-        clear()
-        if (target == null || root.windowId != target.windowId) return null
         val action = when (method) {
             "tap" -> Node.ACTION_CLICK
             "type" -> Node.ACTION_SET_TEXT
@@ -64,6 +70,17 @@ internal class MobileNodes {
             }
             else -> return null
         }
+        val reference = args.optString("node")
+        val byLabel = args.optBoolean("batch") && reference.isNotBlank() && !reference.all { it.isDigit() }
+        fun matches(node: Node) = node.text?.toString() == reference || node.contentDescription?.toString() == reference
+        fun actionable(node: Node) = node.isEnabled && node.actionList.any { it.id == action }
+        // Some rows expose the visible label on a child of the clickable node.
+        val source = if (byLabel) nodes.values.singleOrNull {
+            matches(it) && (actionable(it) || (action == Node.ACTION_CLICK && it in tapTargets))
+        } else if (!args.has("continuation")) nodes[reference] else null
+        val target = if (source != null && byLabel && action == Node.ACTION_CLICK) tapTargets[source] ?: source else source
+        clear()
+        if (source == null || target == null || root.windowId != target.windowId) return null
         val text = if (method == "type") args.optString("text").also {
             if (it.length > 120 || it.any { c -> c.isISOControl() || Character.getType(c) == Character.FORMAT.toInt() }) return null
         } else null
@@ -74,7 +91,9 @@ internal class MobileNodes {
         val viewId = target.viewIdResourceName
         val className = target.className?.toString()
         val pkg = root.packageName
-        fun valid() = target.refresh() && target.isVisibleToUser && !target.isPassword &&
+        fun valid() = (source === target || (source.refresh() && source.isVisibleToUser && !source.isPassword &&
+            source.windowId == target.windowId && source.packageName == pkg && matches(source))) &&
+            target.refresh() && target.isVisibleToUser && !target.isPassword &&
             target.isEnabled && target.packageName == pkg && target.bounds() == bounds &&
             target.text?.toString() == label && target.contentDescription?.toString() == description &&
             target.hintText?.toString() == hint && target.viewIdResourceName == viewId && target.className?.toString() == className &&

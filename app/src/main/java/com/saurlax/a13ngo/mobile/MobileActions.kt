@@ -61,7 +61,7 @@ internal class MobileGesture(
         if (to != null) lineTo(to.x, to.y)
     }
 
-    fun start(args: JSONObject) {
+    fun start(args: JSONObject, tapDuration: Long = 60) {
         val first = point(args, "x", "y") ?: return finish(false)
         val kind = args.optString("kind")
         val hold = ViewConfiguration.getLongPressTimeout() + 150L
@@ -71,7 +71,7 @@ internal class MobileGesture(
         }
         if (capsule.covers(first)) return finish(false)
         when (kind) {
-            "tap" -> stroke(first)
+            "tap" -> stroke(first, duration = tapDuration)
             "double_tap" -> {
                 stroke(first)
                 stroke(first, delay = 150)

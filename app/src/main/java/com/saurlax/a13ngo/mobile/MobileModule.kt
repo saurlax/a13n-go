@@ -11,11 +11,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.graphics.Point
+import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Display
 import android.view.WindowManager
 import android.widget.Toast
 import com.saurlax.a13ngo.MainActivity
@@ -26,6 +30,7 @@ import java.util.concurrent.CompletableFuture
 private typealias Reply = CompletableFuture<JSONObject>
 private fun Reply.fail(reason: String) = complete(JSONObject().put("error", reason))
 private fun Reply.accept(accepted: Boolean) = complete(JSONObject().put("accepted", accepted))
+private const val UI_OBSERVATION_DELAY_MS = 150L
 
 internal fun openMobileAccessibilitySettings(context: Context, launch: (Intent) -> Unit = context::startActivity): Boolean {
     val service = ComponentName(context, MobileService::class.java).flattenToString()
@@ -87,6 +92,9 @@ class MobileModule(private val activity: Activity) {
 
     private val nodes = MobileNodes()
     private var frame: GestureFrame? = null
+    private var revision = 0L
+    private var completedTaps = 0
+    private var observedFrame: GestureFrame? = null
     private var owner: String? = null
     private var pkg = ""
     private var mode = R.string.mobile_control
@@ -138,6 +146,10 @@ class MobileModule(private val activity: Activity) {
             result.fail("Live Mobile is starting. Wait for permission.")
             return
         }
+        if (args.optBoolean("batch") && audio == null) {
+            result.fail("Live session ended")
+            return
+        }
         if (method == "open" && owner == null) {
             open(run, args.optString("package"), result)
             return
@@ -155,22 +167,37 @@ class MobileModule(private val activity: Activity) {
             return
         }
         val host = checkNotNull(service)
+        // A batch continuation belongs to exactly one observation, before any takeover or intervening call.
+        if (args.has("continuation") && (audio == null || args.optLong("continuation") != revision ||
+                observedFrame != gestureFrame(host))) {
+            result.fail("Batch interrupted. Inspect the current screen.")
+            return
+        }
+        revision++
         val previous = frame
+        completedTaps = 0
         if (method != "snapshot") frame = null
         if (audio != null) {
             val action = systemAction(method)
             if (action != null) {
                 nodes.clear()
-                if (host.performGlobalAction(action)) result.accept(true)
-                else result.fail("Android did not accept this system action. Check the screen before continuing.")
+                if (host.performGlobalAction(action)) {
+                    pending = result
+                    observeAfterInput(host, result)
+                } else completeObserved(host, result, JSONObject().put("error", "Android rejected the system action"))
                 return
             }
         }
         if (method == "open") {
             val target = args.optString("package")
             val info = launcher(target)
-            if (info == null) result.fail("No external launcher for that package")
-            else launch(host, info, result)
+            if (info != null) {
+                launch(host, info, result)
+            } else if (audio != null) {
+                completeObserved(host, result, JSONObject().put("error", "No external launcher for that package"))
+            } else {
+                result.fail("No external launcher for that package")
+            }
             return
         }
         if (method == "home" && audio != null) {
@@ -187,19 +214,26 @@ class MobileModule(private val activity: Activity) {
             host.startActivity(Intent(host, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             pkg = activity.packageName
             checkNotNull(bar).switchApp(activity.getString(R.string.app_name), mode)
-            result.accept(true)
+            if (audio != null) {
+                pending = result
+                observeAfterInput(host, result)
+            } else result.accept(true)
             return
         }
         val root = host.rootInActiveWindow
         val foreground = root?.packageName?.toString()
         val live = audio
-        if (method == "gesture" && live != null) {
+        if ((method == "gesture" || method == "taps") && live != null) {
             if (previous == null || previous != gestureFrame(host)) {
                 result.fail("Take a fresh mobile_screenshot before a gesture.")
                 return
             }
             nodes.clear()
             pending = result
+            if (method == "taps") {
+                dispatchTaps(host, previous, args, result)
+                return
+            }
             val capsule = checkNotNull(bar)
             capsule.expectTouches(if (args.optString("kind") == "double_tap") 2 else 1)
             MobileGesture(host, capsule, previous, {
@@ -207,9 +241,9 @@ class MobileModule(private val activity: Activity) {
             }) { completed ->
                 capsule.expectTouches(0)
                 if (pending === result && !paused) {
-                    pending = null
-                    if (completed) result.accept(true)
-                    else result.fail("Gesture rejected or interrupted. Check the screen and avoid the capsule.")
+                    if (!completed) {
+                        completeObserved(host, result, JSONObject().put("error", "Gesture rejected or interrupted"))
+                    } else observeAfterInput(host, result)
                 }
             }.start(args)
             return
@@ -234,7 +268,11 @@ class MobileModule(private val activity: Activity) {
                     return@capture
                 }
                 val current = gestureFrame(host)
-                if (before == current) frame = current
+                if (before != current) {
+                    result.fail("The foreground or display changed during capture. Take a fresh screenshot.")
+                    return@capture
+                }
+                frame = current
                 val after = current.pkg
                 val observed = foreground?.takeIf { it == after } ?: "unknown"
                 if (after != pkg) followLiveWindow(after)
@@ -252,7 +290,9 @@ class MobileModule(private val activity: Activity) {
         if (foreground != pkg) {
             nodes.clear()
             if (method != "snapshot") {
-                result.fail("Foreground changed. Take a fresh snapshot before acting.")
+                val response = JSONObject().put("error", "Foreground changed before input")
+                if (live != null) completeObserved(host, result, response)
+                else result.fail("Foreground changed. Take a fresh snapshot before acting.")
                 return
             }
             if (live != null) followLiveWindow(foreground)
@@ -281,7 +321,10 @@ class MobileModule(private val activity: Activity) {
             Input(activity.getString(R.string.mobile_back), null, false) { host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
         } else nodes.prepare(activity, root, method, args)
         if (input == null) {
-            result.fail("Stale node or unsupported action")
+            val response = JSONObject().put("error", if (live != null) "Stale, missing or ambiguous target or unsupported action"
+                else "Stale node or unsupported action")
+            if (live != null) completeObserved(host, result, response)
+            else result.complete(response)
             return
         }
         pending = result
@@ -289,7 +332,6 @@ class MobileModule(private val activity: Activity) {
             val current = if (active()) host.rootInActiveWindow else null
             if (!paused && pending === result && !result.isDone && current?.packageName == pkg &&
                 current.windowId == window) {
-                pending = null
                 val accepted = input.perform()
                 val summary = when {
                     !accepted -> null
@@ -297,17 +339,94 @@ class MobileModule(private val activity: Activity) {
                     else -> input.description
                 }
                 checkNotNull(bar).show(mode, summary = summary)
-                result.accept(accepted)
+                if (live != null) {
+                    if (accepted) observeAfterInput(host, result)
+                    else completeObserved(host, result, JSONObject().put("accepted", false))
+                } else {
+                    pending = null
+                    result.accept(accepted)
+                }
             } else close()
         }
         if (live == null && input.confirm) checkNotNull(bar).show(mode, input, approve = ::dispatch)
         else dispatch()
     }
 
+    private fun dispatchTaps(host: MobileService, initial: GestureFrame, args: JSONObject, result: Reply) {
+        val points = args.optJSONArray("points")
+        val interval = args.optLong("interval_ms")
+        if (points == null || points.length() !in 2..32 || interval !in 1L..1000L || initial.window == null) {
+            pending = null
+            result.fail("Invalid tap sequence or missing window")
+            return
+        }
+        val capsule = checkNotNull(bar)
+        var firstStart = 0L
+        fun current() = pending === result && !paused && !result.isDone && active() && initial == gestureFrame(host)
+        fun stopTaps() {
+            completeObserved(host, result, JSONObject().put("accepted_count", completedTaps)
+                .put("error", "Tap sequence interrupted. Inspect the screen before continuing."))
+        }
+        fun next() {
+            if (pending !== result || paused || result.isDone) return
+            if (!active()) return close()
+            if (initial != gestureFrame(host)) return stopTaps()
+            val point = points.optJSONObject(completedTaps) ?: return stopTaps()
+            val start = SystemClock.uptimeMillis()
+            if (completedTaps == 0) firstStart = start
+            capsule.expectTouches(1)
+            MobileGesture(host, capsule, initial, ::current) { completed ->
+                capsule.expectTouches(0)
+                if (pending !== result || paused || result.isDone) return@MobileGesture
+                if (!active()) return@MobileGesture close()
+                if (!completed) return@MobileGesture stopTaps()
+                completedTaps++
+                if (completedTaps == points.length()) {
+                    observeAfterInput(host, result, JSONObject().put("accepted", true).put("tap_span_ms", start - firstStart))
+                } else {
+                    main.postAtTime(::next, start + interval)
+                }
+            }.start(point.put("kind", "tap"), tapDuration = minOf(5L, interval))
+        }
+        next()
+    }
+
+    private fun observeAfterInput(
+        host: MobileService, result: Reply, response: JSONObject = JSONObject().put("accepted", true),
+    ) {
+        // Give the target app one short interval to publish its accessibility tree.
+        main.postDelayed({
+            if (pending !== result || paused || result.isDone) return@postDelayed
+            if (active()) completeObserved(host, result, response)
+            else close()
+        }, UI_OBSERVATION_DELAY_MS)
+    }
+
+    private fun completeObserved(host: MobileService, result: Reply, response: JSONObject) {
+        val root = host.rootInActiveWindow
+        val foreground = root?.packageName?.toString()
+        val changed = foreground != pkg
+        if (changed) followLiveWindow(foreground)
+        if (root != null && foreground != null) {
+            response.put("observation", nodes.snapshot(root, foreground))
+            if (!changed && response.optBoolean("accepted")) {
+                observedFrame = gestureFrame(host)
+                if (observedFrame?.pkg == foreground && observedFrame?.window == root.windowId) {
+                    response.put("continuation", revision)
+                }
+            }
+        }
+        pending = null
+        result.complete(response)
+    }
+
+    @Suppress("DEPRECATION") // Full display coordinates must not inherit the Go activity's bounds.
     private fun gestureFrame(host: MobileService): GestureFrame {
         val root = host.rootInActiveWindow
+        val display = checkNotNull(host.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
+        val size = Point().also(display::getRealSize)
         return GestureFrame(root?.packageName?.toString(), root?.windowId,
-            activity.windowManager.maximumWindowMetrics.bounds, activity.display?.rotation ?: 0)
+            Rect(0, 0, size.x, size.y), display.rotation)
     }
 
     private fun followLiveWindow(foreground: String?) {
@@ -326,13 +445,16 @@ class MobileModule(private val activity: Activity) {
     private fun pause() {
         if (paused || !active()) return
         paused = true
+        revision++
         frame = null
         audio?.pauseInput()
         audio?.screen?.cancel()
         nodes.clear()
         // Never replay an input that was pending when the user took over.
         pending?.let { reply ->
-            waiting = { reply.fail("User took over. Discard the old action and take a new snapshot.") }
+            val interrupted = JSONObject().put("error", "User took over. Inspect before continuing.")
+                .put("accepted_count", completedTaps)
+            waiting = { reply.complete(interrupted) }
         }
         checkNotNull(bar).show(R.string.mobile_paused, resume = ::resume)
     }
@@ -375,13 +497,13 @@ class MobileModule(private val activity: Activity) {
         val capsule = checkNotNull(bar)
         fun failed(reason: String) {
             pending = null
-            if (audio != null) followLiveWindow(host.rootInActiveWindow?.packageName?.toString())
-            else {
+            if (audio == null) {
                 pkg = ""
                 capsule.switchApp(activity.getString(R.string.mobile_name), mode)
             }
             capsule.show(mode, summary = activity.getString(R.string.mobile_open_failed, label))
-            result.fail(reason)
+            if (audio != null) completeObserved(host, result, JSONObject().put("error", reason))
+            else result.fail(reason)
             if (audio == null && firstLaunch) close()
         }
         try {
@@ -412,12 +534,14 @@ class MobileModule(private val activity: Activity) {
                     pending = null
                     pkg = target
                     capsule.switchApp(label, mode)
-                    result.complete(JSONObject().put("accepted", true).put("package", target).put("mode",
-                        if (mode == R.string.mobile_control) "control" else "guide"))
+                    val response = JSONObject().put("accepted", true).put("package", target).put("mode",
+                        if (mode == R.string.mobile_control) "control" else "guide")
+                    if (audio != null) completeObserved(host, result, response)
+                    else result.complete(response)
                 }
                 SystemClock.uptimeMillis() >= deadline -> failed(
                     "Could not verify ${target ?: "Home"} in the foreground. Do not assume it is loading. " +
-                        "Check mobile_snapshot now. Do not repeat the launch."
+                    "Inspect the actual foreground before deciding how to continue."
                 )
                 else -> main.postDelayed(::verify, 150)
             }
@@ -514,7 +638,8 @@ class MobileModule(private val activity: Activity) {
         service?.session = null
         service = null
         session?.stop()
-        pending?.fail("Sharing stopped or declined")
+        pending?.complete(JSONObject().put("error", "Sharing stopped or declined").put("accepted_count", completedTaps))
+        completedTaps = 0
         pending = null
     }
 }

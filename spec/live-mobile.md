@@ -11,7 +11,7 @@ attachment. The owner can also start a dedicated realtime session.
 The plugin reuses [Live Computer](https://github.com/converge-ai-labs/agent-foundation/blob/main/spec/a13n-harness-ui/17-live-computer.md)
 model selection, credential resolution and the Harness Live loop. It builds
 a dedicated agent with only the mobile plugin. Observations come from
-accessibility snapshots and, in a voice session, on-demand screenshots.
+accessibility snapshots and, in a voice session, screenshots after batches and on demand.
 
 Both Mobile pages list eligible models at `GET /api/apps/a13n-go/models`
 and connect to `/api/apps/a13n-go/live` over WebSocket. Android opens the
@@ -61,8 +61,9 @@ microphone state. HUI sends zero to toggle mute, negative lengths for
 optional playback PCM and positive lengths for UTF-8 reply previews
 (up to 160 characters, 640 bytes). Pause takes priority over reply previews.
 
-Only the dedicated voice session receives `mobile_screenshot`. It requests
-one JPEG when the accessibility tree lacks visual details. Android attaches
+Only the dedicated voice session receives images. Each executed `mobile_batch`
+requests one JPEG after the last action or an early stop. The model can also
+request one JPEG with `mobile_screenshot`. Android attaches
 an ImageReader to the session's virtual display for that request and detaches
 it after capture. The longest side is at most 1280 pixels. Screen capture works without an accessibility root.
 The host returns up to 1 MiB of JPEG data and reports the foreground package
@@ -111,22 +112,45 @@ shutdown or run completion also end access. No grant survives a restart.
 
 | Tool | Effect |
 | --- | --- |
+| `mobile_batch` | Live only. Execute 1 to 32 ordered inputs and return progress, available controls and a screenshot. |
 | `mobile_open_app` | Launch by package name, requesting first-launch consent in ordinary chats. |
 | `mobile_snapshot` | Return a bounded view of visible, non-password nodes and available actions in the approved foreground app. |
 | `mobile_screenshot` | Return one image on demand in a Live voice session. |
 | `mobile_tap` | Request a click on an actionable node from the latest snapshot. |
 | `mobile_swipe` | Request forward or backward scrolling on a scrollable node. |
 | `mobile_type` | Request text replacement in an editable node. |
-| `mobile_key` | Back or return to Go. Live adds Home, Recents, notifications, quick settings, dismiss shade, all apps, split screen, D-pad, menu and media play/pause. |
-| `mobile_gesture` | Live only. Tap, double tap, long press, swipe, drag or zoom from a fresh screenshot. |
+| `mobile_key` | Back or return to Go. The Live batch key step also supports Home, Recents, notifications, quick settings, dismiss shade, all apps, split screen, D-pad, menu and media play/pause. |
+| `gesture` step | Live batch only. Tap, double tap, long press, swipe, drag or zoom from a fresh screenshot. |
 
 Home sends Android's Home action and checks the foreground against the
 resolved launcher. Returning to Go opens the app instead. System actions
 depend on Android version, launcher and device support. Check the resulting
 screen before reporting success.
 
+Ordinary chats use individual input tools. Live uses `mobile_batch` for
+open, key, tap, swipe, type and gesture actions. A gesture starts the batch.
+Consecutive single taps at the start may share a screenshot on a stable
+surface. Go sends the points to Android in one request. The optional
+`tap_interval_ms` sets the minimum time between consecutive coordinate
+tap starts (1–1000 ms, default 10 ms). Each tap waits for completion of
+the previous gesture. `tap_span_ms` reports elapsed time from the first
+dispatch start to the last. Android checks the window, package, rotation and display bounds
+between taps and stops if they change. Since the layout can change within
+a window, end the sequence before navigation or a dependent choice. Node actions match a unique
+non-numeric text or description from the latest observation. A tap can
+use a label on a child of a clickable row. Numeric references are node IDs
+and are valid only in the first step. The host checks the observation revision,
+window and display before continuing. Pause invalidates the revision.
+
+A rejection, ambiguous target or interrupted sequence stops the batch.
+The result reports `accepted_count` and, on interruption, one-based
+`stopped_at`. Earlier inputs are never replayed. An unavailable capture
+returns `screenshot_error` alongside progress. Compare the image with the
+goal before reporting success. Inspect again if the screen is still loading.
+End the batch before a sensitive commitment requiring confirmation.
+
 Gesture coordinates use pixels from the last JPEG, measured from its top
-left. Android maps these to the display. A gesture consumes that frame.
+left. Android maps these to the display. The gesture or tap sequence consumes that frame.
 A changed foreground package, window, rotation or display bounds requires
 a new screenshot. Pause invalidates the frame. Gestures that start or end
 on the capsule are rejected. If the app exposes no accessibility root,
