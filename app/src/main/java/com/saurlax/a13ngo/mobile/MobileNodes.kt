@@ -1,8 +1,6 @@
 package com.saurlax.a13ngo.mobile
 
-import android.content.Context
 import android.graphics.Rect
-import com.saurlax.a13ngo.R
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import org.json.JSONArray
@@ -83,7 +81,7 @@ internal class MobileNodes {
         return nodes.values.none { it.matches(reference) }
     }
 
-    fun prepare(context: Context, root: Node, method: String, args: JSONObject): Input? {
+    fun perform(root: Node, method: String, args: JSONObject): Boolean? {
         val action = when (method) {
             "tap" -> Node.ACTION_CLICK
             "type" -> Node.ACTION_SET_TEXT
@@ -123,25 +121,8 @@ internal class MobileNodes {
             target.hintText?.toString() == hint && target.viewIdResourceName == viewId && target.className?.toString() == className &&
             (text == null || target.isEditable) && target.actionList.any { it.id == action }
         if (!valid()) return null
-        val title = description?.takeIf { it.isNotBlank() } ?: label?.takeIf { it.isNotBlank() }
-            ?: "${className?.substringAfterLast('.')} ${bounds.toShortString()}"
-        val prompt = when (action) {
-            Node.ACTION_SET_TEXT -> context.getString(R.string.mobile_type, title.take(80), text)
-            Node.ACTION_SCROLL_FORWARD -> context.getString(R.string.mobile_forward, title.take(80))
-            Node.ACTION_SCROLL_BACKWARD -> context.getString(R.string.mobile_backward, title.take(80))
-            else -> context.getString(R.string.mobile_tap, title.take(80))
-        }
-        val confirm = when (action) {
-            Node.ACTION_CLICK -> !MobilePolicy.navigation(label, description, viewId) || target.isCheckable
-            Node.ACTION_SET_TEXT -> !MobilePolicy.ordinaryField(label, description, hint, viewId, target.inputType)
-            else -> false
-        }
-        return Input(prompt, bounds, confirm) {
-            valid() && target.performAction(action, text?.let {
-                Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, it) }
-            })
-        }
+        return target.performAction(action, text?.let {
+            Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, it) }
+        })
     }
 }
-
-internal class Input(val description: String, val bounds: Rect?, val confirm: Boolean, val perform: () -> Boolean)

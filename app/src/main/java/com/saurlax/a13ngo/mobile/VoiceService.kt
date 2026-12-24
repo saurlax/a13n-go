@@ -6,9 +6,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.os.PowerManager
 import android.content.*
@@ -20,9 +18,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import com.saurlax.a13ngo.R
 import org.json.JSONObject
-
-private const val NOTICE = 42
-private const val CHANNEL = "live_voice"
 
 internal class VoiceController(
     private val activity: Activity,
@@ -40,12 +35,15 @@ internal class VoiceController(
         val input = request.optInt("input")
         val output = request.optInt("output")
         val run = request.optString("run")
-        if (current != null || !activity.hasWindowFocus() || activity.isDestroyed || run.isBlank() ||
+        if (current != null || MobileService.current?.session != null ||
+            !activity.hasWindowFocus() || activity.isDestroyed || run.isBlank() ||
             input !in 8000..48000 || (output != 0 && output !in 8000..48000)) {
             peer.close()
             return
         }
+        val revocation = activity.watchMobileGrant { stop() }
         val session = VoiceSession(run, peer, input, output, ready) {
+            activity.unregisterReceiver(revocation)
             ended(run)
             current = null
             dialog?.dismiss()
@@ -86,11 +84,7 @@ internal class VoiceController(
     fun onPermission(code: Int) {
         val session = current ?: return
         if (code != permissionCode || authorization != Authorization.Permissions) return
-        val manager = activity.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, activity.getString(R.string.mobile_name),
-            NotificationManager.IMPORTANCE_LOW))
-        if (activity.checkSelfPermission(RECORD_AUDIO) != PERMISSION_GRANTED ||
-            !manager.areNotificationsEnabled() || manager.getNotificationChannel(CHANNEL).importance == NotificationManager.IMPORTANCE_NONE ||
+        if (activity.checkSelfPermission(RECORD_AUDIO) != PERMISSION_GRANTED || !activity.ensureMobileChannel() ||
             activity.isFinishing || activity.isDestroyed || VoiceService.pending != null) {
             session.stop()
             return
@@ -123,7 +117,7 @@ internal class VoiceController(
             return
         }
         if (authorization != Authorization.Projection) return
-        if (result != Activity.RESULT_OK || data == null || MobileService.current == null ||
+        if (result != Activity.RESULT_OK || data == null || MobileService.current == null || !activity.mobileControlsEnabled() ||
             activity.isFinishing || activity.isDestroyed || VoiceService.pending != null) {
             session.stop()
             return
@@ -147,42 +141,47 @@ class VoiceService : Service() {
         internal var pending: VoiceSession? = null
     }
     private var active: VoiceSession? = null
-    private val screen = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) { active?.stop() }
-    }
 
     override fun onBind(intent: Intent?) = null
 
-    override fun onCreate() {
-        super.onCreate()
-        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
-    }
-
     private fun notice(session: VoiceSession): Notification {
-        val end = PendingIntent.getService(this, 0, Intent(this, VoiceService::class.java)
-            .setAction("end-" + session.id), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(if (session.muted) R.drawable.ic_mobile_mute else R.drawable.ic_mobile_mic)
-            .setContentTitle(getString(R.string.mobile_name))
-            .setContentText(getString(when {
-                !session.recording -> R.string.live_connecting
-                session.muted -> R.string.voice_muted
-                else -> R.string.voice_listening
-            }))
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, com.saurlax.a13ngo.MainActivity::class.java),
-                PendingIntent.FLAG_IMMUTABLE))
-            .setOngoing(true).setOnlyAlertOnce(true)
-            .addAction(Notification.Action.Builder(null, getString(R.string.voice_end), end).build()).build()
+        val status = when {
+            !session.recording -> R.string.live_connecting
+            session.paused -> R.string.mobile_paused
+            session.muted -> R.string.voice_muted
+            else -> R.string.voice_listening
+        }
+        val work = if (session.paused) VoiceSession.Work.IDLE else session.work
+        val shortText = when {
+            session.paused -> R.string.mobile_paused
+            work == VoiceSession.Work.THINKING -> R.string.voice_thinking
+            work == VoiceSession.Work.ACTING -> R.string.voice_acting
+            session.muted -> R.string.voice_quiet
+            else -> R.string.voice_live
+        }
+        val icon = when (work) {
+            VoiceSession.Work.THINKING -> R.drawable.live_thinking
+            VoiceSession.Work.ACTING -> R.drawable.live_acting
+            VoiceSession.Work.IDLE -> R.drawable.ic_live_notice
+        }
+        val detail = buildString {
+            if (work != VoiceSession.Work.IDLE) appendLine(getString(shortText))
+            appendLine(getString(status))
+            if (session.toolFailed) appendLine(getString(R.string.voice_tool_failed))
+            append(getString(if (session.paused) R.string.voice_pause_detail else R.string.voice_share_detail))
+        }
+        return controlNotice(session.id, R.string.chat_live_mobile, shortText, detail, session.paused,
+            icon, canPause = session.recording)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val session = pending
         if (session == null) stopSelf()
-        else if (intent?.action == "end-" + session.id) session.stop()
         else if (intent?.action == session.id && active == null) {
             active = session
             session.onStop = {
                 active = null
+                getSystemService(NotificationManager::class.java).cancel(REPLY_NOTICE)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -200,7 +199,7 @@ class VoiceService : Service() {
                 }
                 session.screen = ScreenCapture(projection, session::stop)
                 session.update = { getSystemService(NotificationManager::class.java).notify(NOTICE, notice(session)) }
-                if (getSystemService(KeyguardManager::class.java).isDeviceLocked ||
+                if (!mobileControlsEnabled() || getSystemService(KeyguardManager::class.java).isDeviceLocked ||
                     !getSystemService(PowerManager::class.java).isInteractive) session.stop()
                 else session.authorized()
             } catch (_: SecurityException) {
@@ -211,7 +210,6 @@ class VoiceService : Service() {
     }
 
     override fun onDestroy() {
-        unregisterReceiver(screen)
         active?.stop()
         super.onDestroy()
     }

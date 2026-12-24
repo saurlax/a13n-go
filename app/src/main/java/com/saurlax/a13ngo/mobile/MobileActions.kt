@@ -43,13 +43,11 @@ internal data class GestureFrame(val pkg: String?, val window: Int?, val bounds:
 
 internal class MobileGesture(
     private val host: MobileService,
-    private val capsule: MobileCapsule,
     private val frame: GestureFrame,
     private val current: () -> Boolean,
     private val finish: (error: String?) -> Unit,
 ) {
     private fun rejected() = finish("Gesture rejected or interrupted")
-    private fun blocked() = finish("Live capsule covers this point. Use a node, or type without a node if the field is focused.")
 
     private fun point(args: JSONObject, x: String, y: String): PointF? {
         val u = args.optInt(x, -1)
@@ -71,7 +69,6 @@ internal class MobileGesture(
         fun stroke(from: PointF, to: PointF? = null, duration: Long = 60, delay: Long = 0) {
             builder.addStroke(StrokeDescription(path(from, to), delay, duration))
         }
-        if (capsule.covers(first)) return blocked()
         when (kind) {
             "tap" -> stroke(first, duration = tapDuration)
             "double_tap" -> {
@@ -82,7 +79,6 @@ internal class MobileGesture(
             else -> {
                 val last = point(args, "end_x", "end_y") ?: return rejected()
                 if (first == last) return rejected()
-                if (capsule.covers(last)) return blocked()
                 when (kind) {
                     "swipe" -> stroke(first, last, 320)
                     "drag" -> {
@@ -94,7 +90,6 @@ internal class MobileGesture(
                     "zoom_in", "zoom_out" -> {
                         val a = PointF(first.x * .6f + last.x * .4f, first.y * .6f + last.y * .4f)
                         val b = PointF(first.x * .4f + last.x * .6f, first.y * .4f + last.y * .6f)
-                        if (capsule.covers(a) || capsule.covers(b)) return blocked()
                         if (kind == "zoom_in") {
                             stroke(a, first, 400)
                             stroke(b, last, 400)

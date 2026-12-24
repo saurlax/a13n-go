@@ -12,8 +12,7 @@ from a13n_harness_ui.model_accounts.api_keys import ApiKeyStore
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 from pydantic_ai.messages import (
-    FunctionToolResultEvent, PartDeltaEvent, PartEndEvent, PartStartEvent, RealtimeTurnCompleteEvent,
-    SpeechPart, SpeechPartDelta, TextPart, TextPartDelta, ToolCallPart,
+    FunctionToolResultEvent, PartEndEvent, RealtimeTurnCompleteEvent, SpeechPart, TextPart, ToolCallPart,
 )
 
 from .bridge import open_voice, request
@@ -44,65 +43,43 @@ LIVE_INTERACTION = (
 )
 
 
-class ReplyPreview:
-    def __init__(self):
-        self.parts = {}
-        self.sent = ""
-
-    def update(self, event):
-        index = event.index
-        if isinstance(event, PartDeltaEvent):
-            delta = event.delta
-            if isinstance(delta, SpeechPartDelta) and delta.speaker == "assistant":
-                if delta.transcript is None:
-                    return
-                self.parts[index] = delta.transcript
-            elif isinstance(delta, TextPartDelta):
-                self.parts[index] = self.parts.get(index, "") + delta.content_delta
-            else:
-                return
-        elif isinstance(event.part, SpeechPart) and event.part.speaker == "assistant":
-            self.parts[index] = event.part.transcript or ""
-        elif isinstance(event.part, TextPart):
-            self.parts[index] = event.part.content
-        else:
-            return
-
-        caption = " ".join(" ".join(self.parts.values()).split())
-        if len(caption) > 160:
-            caption = "…" + caption[-159:]
-        if caption and caption != self.sent:
-            self.sent = caption
-            return caption
-
-
 async def observe(socket, stream, writer, history):
-    preview = ReplyPreview()
+    async def notify(state, **fields):
+        if writer is not None:
+            data = json.dumps({"state": state, **fields}, ensure_ascii=False).encode()
+            writer.write(len(data).to_bytes(4, "big") + data)
+            await writer.drain()
+
+    reply = ""
     async for item in stream:
         if not isinstance(item, HarnessEvent):
             continue
         event = item.event
-        if writer is not None and isinstance(event, (PartStartEvent, PartDeltaEvent, PartEndEvent)):
-            if caption := preview.update(event):
-                data = caption.encode()
-                writer.write(len(data).to_bytes(4, "big") + data)
-                await writer.drain()
         if isinstance(event, PartEndEvent):
             part = event.part
             if isinstance(part, SpeechPart) and part.transcript:
+                if part.speaker == "assistant":
+                    reply = part.transcript
+                elif part.speaker == "user":
+                    await notify("thinking")
                 await socket.send_json({"type": part.speaker, "text": part.transcript})
             elif isinstance(part, TextPart) and part.content:
+                reply = part.content
                 await socket.send_json({"type": "assistant", "text": part.content})
             elif isinstance(part, ToolCallPart):
-                preview = ReplyPreview()
+                reply = ""
+                await notify("acting")
                 await socket.send_json({"type": "tool", "text": part.tool_name})
         elif isinstance(event, FunctionToolResultEvent):
+            result = event.part.content if isinstance(event.part.content, dict) else {}
+            error = result.get("error")
+            await notify("thinking", failed=bool(error or result.get("screenshot_error")))
             await history.capture_screenshot(event.part, event.content)
-            result = event.part.content
-            if isinstance(result, dict) and result.get("error"):
-                await socket.send_json({"type": "notice", "text": result["error"]})
+            if error:
+                await socket.send_json({"type": "notice", "text": error})
         elif isinstance(event, RealtimeTurnCompleteEvent):
-            preview = ReplyPreview()
+            await notify("idle", reply=reply.strip()[:640])
+            reply = ""
             await history.save(stream)
             await socket.send_json({"type": "turn"})
 
