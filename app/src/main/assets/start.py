@@ -4,6 +4,7 @@ import os
 import platform
 import subprocess
 import sys
+import sysconfig
 import threading
 from pathlib import Path
 
@@ -43,6 +44,8 @@ import pydantic_core
 import pycrdt
 
 os.environ.update(A13N_HARNESS_UI_API_KEY=key, SSL_CERT_FILE=certifi.where(), COLUMNS="200")
+# prepare-hui installs wheel scripts under its --target directory.
+os.environ["MONTY_BIN"] = str(Path(sysconfig.get_path("purelib")) / "bin" / "monty")
 print("Starting Harness UI…")
 run(
     sys.executable, "-u", "-m", "a13n_harness_ui", "--no-update-check", "webui",

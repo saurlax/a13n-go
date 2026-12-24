@@ -44,7 +44,7 @@
     <string name="mobile_resume">Resume</string>
     <string name="voice_start">Start Live Mobile</string>
     <string name="voice_accessibility_setup">In Accessibility, select a13n Go under installed services and enable it. Return to Go to continue to screen sharing.</string>
-    <string name="voice_consent">Allow AI to read and operate visible screens, including Home, Settings and Go, for this session? Microphone audio and on-demand screenshots go to the selected model. Actions run without individual approval prompts. Replies can appear in public notifications. Touching the screen does not pause control. Pause or end from the notification.</string>
+    <string name="voice_consent">Allow AI to read and operate visible screens, including Home, Settings and Go, for this session? The selected model receives microphone audio and can request screenshots, app names and package names. Actions run without individual approval prompts. Replies can appear in public notifications. Touching the screen does not pause control. Pause or end from the notification.</string>
     <string name="voice_listening">Listening</string>
     <string name="voice_muted">Microphone muted</string>
     <string name="voice_live">Live</string>

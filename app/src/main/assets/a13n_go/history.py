@@ -39,7 +39,7 @@ def tool_args(part):
     steps = args.get("steps")
     if not isinstance(steps, list):
         return {}
-    allowed = {"action", "package", "key", "kind", "node", "direction", "x", "y", "end_x", "end_y"}
+    allowed = {"action", "app", "package", "key", "kind", "node", "direction", "x", "y", "end_x", "end_y"}
     actions = []
     for step in steps:
         if not isinstance(step, dict):
@@ -64,8 +64,21 @@ def tool_result(content):
         content = next((value for value in content if isinstance(value, dict)), None)
     if not isinstance(content, dict):
         return {}
-    keys = {"accepted", "accepted_count", "stopped_at", "error", "screenshot_error", "elapsed_ms", "tap_span_ms", "package"}
+    keys = {"accepted", "accepted_count", "stopped_at", "error", "screenshot_error", "snapshot_error", "elapsed_ms", "tap_span_ms", "package"}
     return {key: value for key, value in content.items() if key in keys and isinstance(value, (str, int, bool))}
+
+
+def tool_summary(part):
+    # CodeAct programs and stored values can contain arbitrary screen or input text.
+    content = tool_result(part.content) if part.tool_name.startswith("mobile_") else {}
+    if part.outcome == "retried" and not content:
+        content = {"error": "Tool input validation failed"}
+    outcome = part.outcome
+    if outcome == "success" and (content.get("accepted") is False or any(
+        key in content for key in ("error", "stopped_at", "snapshot_error", "screenshot_error")
+    )):
+        outcome = "failed"
+    return content, outcome
 
 
 def conversation_messages(messages, screenshots):
@@ -91,14 +104,18 @@ def conversation_messages(messages, screenshots):
             elif isinstance(part, TextPart) and part.content:
                 parts.append(TextPart(part.content))
             elif isinstance(part, ToolCallPart):
-                parts.append(ToolCallPart(part.tool_name, tool_args(part), tool_call_id=part.tool_call_id))
+                # Realtime can echo the raw arguments as assistant text beside the call.
+                if parts and isinstance(parts[-1], TextPart) and isinstance(part.args, str):
+                    if parts[-1].content.strip() == part.args.strip():
+                        parts.pop()
+                args = tool_args(part) if part.tool_name == "mobile_batch" else {}
+                parts.append(ToolCallPart(part.tool_name, args, tool_call_id=part.tool_call_id))
             elif isinstance(part, ToolReturnPart):
-                content = tool_result(part.content)
-                if part.outcome == "retried" and not content:
-                    content = {"error": "Tool input validation failed"}
+                content, outcome = tool_summary(part)
                 metadata = screenshots.get(part.tool_call_id)
                 parts.append(ToolReturnPart(
                     part.tool_name, content, tool_call_id=part.tool_call_id, timestamp=part.timestamp, metadata=metadata,
+                    outcome=outcome,
                 ))
         if not parts:
             continue
@@ -114,7 +131,7 @@ def conversation_messages(messages, screenshots):
                     part.tool_name,
                     {"error": "Live ended before a tool result was recorded. Outcome unknown."},
                     tool_call_id=part.tool_call_id,
-                    timestamp=message.timestamp,
+                    timestamp=message.timestamp, outcome="interrupted",
                 )
                 for part in parts if isinstance(part, ToolCallPart) and part.tool_call_id not in returned
             ]
@@ -124,14 +141,14 @@ def conversation_messages(messages, screenshots):
 
 
 class MobileHistory:
-    def __init__(self, ctx, source, resource, settings, prompt):
+    def __init__(self, ctx, source, resource, settings, guidance):
         self.ctx = ctx
         # HUI 1.1.0 owns checkpoint publication and conflict detection.
         self.store = ctx.host._store
         self.source = source
         self.resource = resource
         self.settings = settings
-        self.prompt = prompt
+        self.guidance = guidance
         self.thread_id = None
         self.pending_title_version = None
         self.composition = None
@@ -169,12 +186,12 @@ class MobileHistory:
 
     async def capture_screenshot(self, part, supplemental=None):
         if self.detached or not isinstance(part, ToolReturnPart) or part.tool_name not in (
-            "mobile_batch", "mobile_screenshot",
+            "mobile_batch", "mobile_screenshot", "run_code",
         ) or part.tool_call_id in self.screenshots:
             return
         media = next((
-            value for source in (part.content, supplemental) if isinstance(source, (list, tuple))
-            for value in source if isinstance(value, BinaryContent) and value.media_type == "image/jpeg"
+            value for source in (supplemental, part.content) if isinstance(source, (list, tuple))
+            for value in reversed(source) if isinstance(value, BinaryContent) and value.media_type == "image/jpeg"
         ), None)
         if media is None:
             return
@@ -243,7 +260,7 @@ class MobileHistory:
                     source_kind="app",
                     source_id=self.ctx.app_id,
                     roster_name="Live Mobile",
-                    system_prompt=(self.prompt,),
+                    **self.guidance,
                     model=ResolvedModelRecipe(
                         model_id=self.resource.id,
                         route=self.resource.route,
