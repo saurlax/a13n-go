@@ -13,11 +13,6 @@ model selection, credential resolution and the Harness Live loop. It builds
 a dedicated agent with only the mobile plugin. Observations come from
 accessibility snapshots and, in a voice session, on-demand screenshots.
 
-Before connecting, the Mobile page checks the native service via
-`GET /api/apps/a13n-go/accessibility`. If unavailable, a setup dialog offers
-`POST /api/apps/a13n-go/accessibility/settings` to open Android settings.
-The user enables **a13n Go** manually and returns to Go to continue setup.
-
 Both Mobile pages list eligible models at `GET /api/apps/a13n-go/models`
 and connect to `/api/apps/a13n-go/live` over WebSocket. Android opens the
 native Mobile page for a local workspace. The Web UI uses the HUI App SDK
@@ -43,11 +38,13 @@ Playback defaults to false. The plugin requests text output when supported
 and otherwise uses available transcripts. With playback enabled, the
 provider must support audio output. The model picker exposes this setting.
 
-A native prompt confirms microphone use, cross-app control and screenshots
-for this session. Android must allow microphone access, notifications and
-MediaProjection. The microphone and media projection foreground service
-starts after consent. Once recording starts, Go activates the control grant,
-returns to Home and shows the listening capsule before the first instruction.
+A native prompt confirms microphone use, cross-app control and screen
+sharing. If accessibility is disabled, Go opens Android settings and resumes
+authorization when the user returns with the service enabled. Go then requests
+any missing microphone and notification permissions, followed by screen sharing.
+Harness connects to the realtime provider after Android starts the projection.
+The microphone starts when that connection is ready, then Go activates the
+control grant, returns to Home and shows the listening capsule.
 Stopping the projection, losing accessibility, locking the screen, ending
 the connection or using Stop ends the session.
 
@@ -55,6 +52,8 @@ The dedicated voice connection carries the run ID, input sample rate and
 output sample rate (zero for silent replies). Each frame starts with a
 signed big-endian 32-bit count. Android sends positive lengths for mono
 PCM16LE and negative codes for muted (-1), listening (-2) and paused (-3).
+Android sends -4 once the projection is authorized. HUI sends the minimum
+signed 32-bit integer to start recording after the model connects.
 Pause sends silence and suspends actions. Resume restores the previous
 microphone state. HUI sends zero to toggle mute, negative lengths for
 optional playback PCM and positive lengths for UTF-8 reply previews

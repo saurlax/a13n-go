@@ -29,7 +29,7 @@
     <string name="mobile_name">a13n Go Live Mobile</string>
     <string name="mobile_allow">允许</string>
     <string name="mobile_stop">停止共享</string>
-    <string name="mobile_access">请在系统无障碍设置中手动开启 a13n Go，然后重试。</string>
+    <string name="mobile_access">请打开系统设置中的「无障碍」，点选已安装服务里的 a13n Go 并开启，然后重试。</string>
     <string name="mobile_tap">点击“%1$s”</string>
     <string name="mobile_type">在“%1$s”中输入“%2$s”</string>
     <string name="mobile_forward">向前滚动“%1$s”</string>
@@ -45,6 +45,7 @@
     <string name="mobile_paused">已暂停</string>
     <string name="mobile_resume">继续</string>
     <string name="voice_start">启动 Live Mobile</string>
+    <string name="voice_accessibility_setup">请在系统「无障碍」里找到 a13n Go 并开启，返回 Go 后继续确认屏幕共享。</string>
     <string name="voice_consent">本次会话允许 AI 读取和操作所有可见界面，包括桌面、系统设置和 Go。麦克风声音及按需截取的屏幕画面会发送给所选模型。授权后自动操作，不逐次弹窗确认。可用胶囊暂停或停止。</string>
     <string name="voice_listening">正在聆听</string>
     <string name="voice_muted">麦克风已静音</string>
@@ -189,7 +190,7 @@
     <string name="live_playback">播放语音回复</string>
     <string name="live_models_empty">请先在 Harness 模型设置中添加支持的实时模型。</string>
     <string name="live_enable_accessibility">开启无障碍服务</string>
-    <string name="live_enable_accessibility_hint">请在 Android 无障碍设置中开启 a13n Go。返回后再点「启动 Live Mobile」。</string>
+    <string name="live_enable_accessibility_hint">请在「无障碍」中点选已安装服务里的 a13n Go 并开启。返回后再点「启动 Live Mobile」。</string>
     <string name="live_open_accessibility">打开无障碍设置</string>
     <string name="live_connect_failed">无法连接 Live Mobile。</string>
     <string name="live_voice_unavailable">未能启动，请检查无障碍、麦克风、通知和屏幕共享权限。</string>

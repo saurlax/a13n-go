@@ -33,7 +33,7 @@ internal class NativeMobileSession(private val api: ChatApi) {
     fun start(model: String, playback: Boolean, language: String) {
         if (socket != null) return
         issue = null
-        phase = MobilePhase.Connecting
+        phase = MobilePhase.Permission
         val startMessage = JSONObject().put("model", model).put("voice", true)
             .put("playback", playback).put("language", language).toString()
         socket = client.newWebSocket(api.mobileSocketRequest(), object : WebSocketListener() {
@@ -52,7 +52,7 @@ internal class NativeMobileSession(private val api: ChatApi) {
                     return@dispatch
                 }
                 when (type) {
-                    "ready" -> phase = MobilePhase.Permission
+                    "connecting" -> phase = MobilePhase.Connecting
                     "mic" -> phase = MobilePhase.Live
                     "voice_unavailable" -> issue = R.string.live_voice_unavailable
                     "error" -> issue = R.string.live_provider_error
