@@ -163,7 +163,7 @@ class MobileModule(private val activity: Activity) {
             pending = result
             waiting = {
                 if (method == "snapshot" || method == "screenshot") handle(request, result)
-                else result.fail("User took over. Discard the old action and take a new snapshot.")
+                else result.fail("User took over. Discard the old action and inspect the screen again.")
             }
             return
         }
@@ -175,7 +175,7 @@ class MobileModule(private val activity: Activity) {
             return
         }
         revision++
-        val previous = frame
+        val previous = if (args.has("continuation")) observedFrame else frame
         completedTaps = 0
         if (method != "snapshot") frame = null
         if (audio != null) {
@@ -239,11 +239,11 @@ class MobileModule(private val activity: Activity) {
             capsule.expectTouches(if (args.optString("kind") == "double_tap") 2 else 1)
             MobileGesture(host, capsule, previous, {
                 active() && !paused && pending === result && !result.isDone && previous == gestureFrame(host)
-            }) { completed ->
+            }) { error ->
                 capsule.expectTouches(0)
                 if (pending === result && !paused) {
-                    if (!completed) {
-                        completeObserved(host, result, JSONObject().put("error", "Gesture rejected or interrupted"))
+                    if (error != null) {
+                        completeObserved(host, result, JSONObject().put("error", error))
                     } else observeAfterInput(host, result)
                 }
             }.start(args)
@@ -268,21 +268,23 @@ class MobileModule(private val activity: Activity) {
                     result.fail("Screen unavailable")
                     return@capture
                 }
-                if (jpeg == null) {
-                    result.fail("No screenshot. Use visible controls. If this persists, stop other screen recorders and restart Live Mobile.")
-                    return@capture
+                val latest = host.rootInActiveWindow
+                val current = gestureFrame(host, latest)
+                if (current.pkg != pkg) followLiveWindow(current.pkg)
+                val response = JSONObject()
+                if (latest != null && current.pkg != null) {
+                    response.put("observation", nodes.snapshot(latest, current.pkg, current.bounds))
+                } else nodes.clear()
+                when {
+                    jpeg == null -> response.put("error", "No screenshot. Use controls or restart Live Mobile if capture keeps failing.")
+                    before != current -> response.put("error", "Screen changed during capture. Use current controls or refresh.")
+                    else -> {
+                        frame = current
+                        response.put("package", current.pkg ?: "unknown").put("jpeg", jpeg)
+                            .put("width", size.width).put("height", size.height)
+                    }
                 }
-                val current = gestureFrame(host)
-                if (before != current) {
-                    result.fail("The foreground or display changed during capture. Take a fresh screenshot.")
-                    return@capture
-                }
-                frame = current
-                val after = current.pkg
-                val observed = foreground?.takeIf { it == after } ?: "unknown"
-                if (after != pkg) followLiveWindow(after)
-                result.complete(JSONObject().put("package", observed).put("jpeg", jpeg)
-                    .put("width", size.width).put("height", size.height))
+                result.complete(response)
             }
             return
         }
@@ -313,13 +315,14 @@ class MobileModule(private val activity: Activity) {
         }
         if (method == "snapshot") {
             checkNotNull(bar).show(mode, summary = activity.getString(R.string.mobile_read))
-            result.complete(nodes.snapshot(root, pkg))
+            result.complete(nodes.snapshot(root, pkg, if (live != null) gestureFrame(host, root).bounds else null))
             return
         }
         if (mode == R.string.mobile_guide) {
             result.fail("Guide is read-only. Describe the steps to the user.")
             return
         }
+        if (args.has("continuation") && args.has("node")) nodes.snapshot(root, pkg)
         // A newly opened screen can publish its controls after the first observation.
         // Refresh once before preparing the input. Never retry a dispatched action.
         if (args.has("continuation") && (method == "tap" || method == "type" || method == "swipe") &&
@@ -394,9 +397,9 @@ class MobileModule(private val activity: Activity) {
         val capsule = checkNotNull(bar)
         var firstStart = 0L
         fun current() = pending === result && !paused && !result.isDone && active() && initial == gestureFrame(host)
-        fun stopTaps() {
+        fun stopTaps(error: String = "Tap sequence interrupted. Inspect the screen before continuing.") {
             completeObserved(host, result, JSONObject().put("accepted_count", completedTaps)
-                .put("error", "Tap sequence interrupted. Inspect the screen before continuing."))
+                .put("error", error))
         }
         fun next() {
             if (pending !== result || paused || result.isDone) return
@@ -406,11 +409,11 @@ class MobileModule(private val activity: Activity) {
             val start = SystemClock.uptimeMillis()
             if (completedTaps == 0) firstStart = start
             capsule.expectTouches(1)
-            MobileGesture(host, capsule, initial, ::current) { completed ->
+            MobileGesture(host, capsule, initial, ::current) { error ->
                 capsule.expectTouches(0)
                 if (pending !== result || paused || result.isDone) return@MobileGesture
                 if (!active()) return@MobileGesture close()
-                if (!completed) return@MobileGesture stopTaps()
+                if (error != null) return@MobileGesture stopTaps(error)
                 completedTaps++
                 if (completedTaps == points.length()) {
                     observeAfterInput(host, result, JSONObject().put("accepted", true).put("tap_span_ms", start - firstStart))
@@ -425,7 +428,7 @@ class MobileModule(private val activity: Activity) {
     private fun observeAfterInput(
         host: MobileService, result: Reply, response: JSONObject = JSONObject().put("accepted", true),
     ) {
-        // Give the target app one short interval to publish its accessibility tree.
+        // Let the app present the result before checking the foreground.
         main.postDelayed({
             if (pending !== result || paused || result.isDone) return@postDelayed
             if (active()) completeObserved(host, result, response)
@@ -434,18 +437,11 @@ class MobileModule(private val activity: Activity) {
     }
 
     private fun completeObserved(host: MobileService, result: Reply, response: JSONObject) {
-        val root = host.rootInActiveWindow
-        val foreground = root?.packageName?.toString()
-        val changed = foreground != pkg
-        if (changed) followLiveWindow(foreground)
-        if (root != null && foreground != null) {
-            response.put("observation", nodes.snapshot(root, foreground))
-            if (!changed && response.optBoolean("accepted")) {
-                observedFrame = gestureFrame(host)
-                if (observedFrame?.pkg == foreground && observedFrame?.window == root.windowId) {
-                    response.put("continuation", revision)
-                }
-            }
+        val current = gestureFrame(host)
+        if (current.pkg != pkg) followLiveWindow(current.pkg)
+        else if (response.optBoolean("accepted")) {
+            observedFrame = current
+            response.put("continuation", revision)
         }
         pending = null
         result.complete(response)

@@ -123,7 +123,7 @@ shutdown or run completion also end access. No grant survives a restart.
 | `mobile_swipe` | Request forward or backward scrolling on a scrollable node. |
 | `mobile_type` | Request text replacement in an editable node. |
 | `mobile_key` | Back or return to Go. The Live batch key step also supports Home, Recents, notifications, quick settings, dismiss shade, all apps, split screen, D-pad, menu and media play/pause. |
-| `gesture` step | Live batch only. Tap, double tap, long press, swipe, drag or zoom from a fresh screenshot. |
+| Coordinate steps | Live batch only. Tap, double tap, long press, swipe, drag or zoom from a fresh screenshot. |
 
 Home sends Android's Home action and checks the foreground against the
 resolved launcher. Returning to Go opens the app instead. System actions
@@ -131,8 +131,8 @@ depend on Android version, launcher and device support. Check the resulting
 screen before reporting success.
 
 Ordinary chats use individual input tools. Live uses `mobile_batch` for
-open, key, tap, swipe, type and gesture actions. A gesture starts the batch.
-Consecutive single taps at the start may share a screenshot on a stable
+open, key, tap, swipe, type and gesture actions. Omitting the node for `type` targets the focused editable, non-password field.
+Consecutive coordinate taps anywhere in a batch may share a frame on a stable
 surface. Go sends the points to Android in one request. The optional
 `tap_interval_ms` sets the minimum time between consecutive coordinate
 tap starts (1–1000 ms, default 10 ms). Each tap waits for completion of
@@ -149,6 +149,13 @@ Android waits 150 ms and reads the tree once more in the same window,
 package and display configuration. An existing label goes directly to
 normal validation. The extra read never retries an input.
 
+Live screenshots include the current controls when available, even on an
+early stop. Live nodes report normalized center coordinates for visible bounds
+and expose focus, selection and checked state. Check the expected change
+after each batch. If a tap missed, choose a different target or switch
+between `tap(node)` and `tap(x,y)`. Recover from the current screen without
+repeating completed or uncertain actions.
+
 A rejection, ambiguous target or interrupted sequence stops the batch.
 The result reports `accepted_count` and, on interruption, one-based
 `stopped_at`. Earlier inputs are never replayed. An unavailable capture
@@ -156,10 +163,12 @@ returns `screenshot_error` alongside progress. Compare the image with the
 goal before reporting success. Inspect again if the screen is still loading.
 End the batch before a sensitive commitment requiring confirmation.
 
-Gesture coordinates use pixels from the last JPEG, measured from its top
-left. Android maps these to the display. The gesture or tap sequence consumes that frame.
-A changed foreground package, window, rotation or display bounds requires
-a new screenshot. Pause invalidates the frame. Gestures that start or end
+Gesture coordinates use the same scale on both axes, from (0, 0) at the
+top left to (1000, 1000) at the bottom right. Android maps them to the
+display independently of JPEG resolution. A gesture that starts a batch uses
+the latest screenshot. Later gestures use the display geometry checked
+after the preceding action. A changed foreground or display during a
+tap sequence interrupts it. Pause invalidates the frame. Gestures that start or end
 on the capsule are rejected. If the app exposes no accessibility root,
 the host can only compare the available window and display information.
 

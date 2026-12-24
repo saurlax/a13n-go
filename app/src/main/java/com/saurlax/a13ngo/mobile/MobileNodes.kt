@@ -20,7 +20,7 @@ internal class MobileNodes {
 
     private fun Node.bounds() = Rect().also { getBoundsInScreen(it) }
 
-    fun snapshot(root: Node, pkg: String): JSONObject {
+    fun snapshot(root: Node, pkg: String, display: Rect? = null): JSONObject {
         clear()
         val list = JSONArray()
         var remaining = 240
@@ -45,10 +45,22 @@ internal class MobileNodes {
                     }
                 }
                 if (tap != null && tap !== node) tapTargets[node] = tap
-                list.put(JSONObject().put("id", id).put("class", node.className?.toString()?.take(64))
+                val item = JSONObject().put("id", id).put("class", node.className?.toString()?.take(64))
                     .put("text", node.text?.toString()?.take(128))
                     .put("description", node.contentDescription?.toString()?.take(128))
-                    .put("bounds", node.bounds().flattenToString()).put("actions", actions))
+                    .put("actions", actions)
+                val bounds = node.bounds()
+                if (display == null) item.put("bounds", bounds.flattenToString())
+                else {
+                    if (bounds.intersect(display)) {
+                        item.put("x", bounds.centerX() * 1000 / display.width())
+                        item.put("y", bounds.centerY() * 1000 / display.height())
+                    }
+                    if (node.isFocused) item.put("focused", true)
+                    if (node.isSelected) item.put("selected", true)
+                    if (node.isCheckable) item.put("checked", node.isChecked)
+                }
+                list.put(item)
             }
             if (depth < 24) for (index in 0 until node.childCount) {
                 if (remaining <= 0 || nodes.size >= 80) break
@@ -86,7 +98,8 @@ internal class MobileNodes {
         val byLabel = label(args) != null
         fun actionable(node: Node) = node.isEnabled && node.actionList.any { it.id == action }
         // Some rows expose the visible label on a child of the clickable node.
-        val source = if (byLabel) nodes.values.singleOrNull {
+        val focused = args.optBoolean("batch") && method == "type" && !args.has("node")
+        val source = if (focused) root.findFocus(Node.FOCUS_INPUT) else if (byLabel) nodes.values.singleOrNull {
             it.matches(reference) && (actionable(it) || (action == Node.ACTION_CLICK && it in tapTargets))
         } else if (!args.has("continuation")) nodes[reference] else null
         val target = if (source != null && byLabel && action == Node.ACTION_CLICK) tapTargets[source] ?: source else source
@@ -104,7 +117,7 @@ internal class MobileNodes {
         val pkg = root.packageName
         fun valid() = (source === target || (source.refresh() && source.isVisibleToUser && !source.isPassword &&
             source.windowId == target.windowId && source.packageName == pkg && source.matches(reference))) &&
-            target.refresh() && target.isVisibleToUser && !target.isPassword &&
+            target.refresh() && (!focused || target.isFocused) && target.isVisibleToUser && !target.isPassword &&
             target.isEnabled && target.packageName == pkg && target.bounds() == bounds &&
             target.text?.toString() == label && target.contentDescription?.toString() == description &&
             target.hintText?.toString() == hint && target.viewIdResourceName == viewId && target.className?.toString() == className &&
