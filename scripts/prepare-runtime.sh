@@ -60,5 +60,5 @@ mv "$work/libtawcroot.so" "$lib/libtawcroot.so"
 cp "$src/LICENSE.MIT" assets/licenses/tawcroot.txt
 rm -f assets/busybox
 cp rootfs.tar.gz python.tar.gz assets/
-tar -xOf uv.whl uv-0.12.3.data/scripts/uv > assets/uv
+unzip -p uv.whl uv-0.12.3.data/scripts/uv > assets/uv
 shasum -a 256 assets/*.tar.gz assets/uv | shasum -a 256 | cut -d' ' -f1 > assets/runtime-id

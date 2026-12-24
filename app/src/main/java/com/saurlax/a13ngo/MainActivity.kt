@@ -447,7 +447,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        runtime?.onVoicePermission(requestCode)
+        runtime?.onMobilePermission(requestCode)
     }
 
     override fun onDestroy() {

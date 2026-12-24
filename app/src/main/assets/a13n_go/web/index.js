@@ -14,6 +14,7 @@ function Mobile() {
   const [models, setModels] = useState(null);
   const [model, setModel] = useState("");
   const [phase, setPhase] = useState("idle");
+  const [reply, setReply] = useState("");
   const [playback, setPlayback] = useState(false);
   const [error, setError] = useState("");
   const connection = useRef(null);
@@ -38,6 +39,7 @@ function Mobile() {
   }, []);
   async function start() {
     if (connection.current || !model) return;
+    setReply("");
     setPhase("permission");
     setError("");
     const active = { controller: new AbortController() };
@@ -50,6 +52,7 @@ function Mobile() {
         if (connection.current !== active) return;
         const message = JSON.parse(event.data);
         if (message.type === "connecting") setPhase("connecting");
+        else if (message.type === "assistant") setReply(message.text);
         else if (message.type === "mic") {
           setPhase("live");
         } else if (message.type === "voice_unavailable") {
@@ -108,6 +111,7 @@ function Mobile() {
       h(Button, { onClick: idle ? start : end, loading: busy, disabled: busy || !model, style: { width: "100%", minHeight: 46, borderRadius: 24 } },
         idle ? t("启动 Live Mobile", "Start Live Mobile") : phase === "live" ? t("结束 Live Mobile", "End Live Mobile") : t("取消启动", "Cancel startup"))),
     idle && models?.length === 0 && h("p", null, t("请启用插件并在 HUI 模型设置中添加 OpenAI Realtime 或 Gemini Live。", "Enable the plugin and add an OpenAI Realtime or Gemini Live model in HUI settings.")),
+    !idle && reply && h("p", { role: "status" }, reply),
     error && h("p", { role: "alert", style: { marginTop: 12 } }, error));
 }
 

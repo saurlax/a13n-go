@@ -1,12 +1,12 @@
 package com.saurlax.a13ngo.mobile
 
-import android.content.Context
 import android.graphics.Rect
-import com.saurlax.a13ngo.R
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal enum class NodeOutcome { ACCEPTED, REJECTED, TEXT_APPLIED }
 
 internal class MobileNodes {
     private val nodes = mutableMapOf<String, Node>()
@@ -94,7 +94,7 @@ internal class MobileNodes {
         return nodes.values.none { it.matches(reference) }
     }
 
-    fun prepare(context: Context, root: Node, method: String, args: JSONObject): Input? {
+    fun perform(root: Node, method: String, args: JSONObject): NodeOutcome? {
         val action = when (method) {
             "tap" -> Node.ACTION_CLICK
             "type" -> Node.ACTION_SET_TEXT
@@ -128,7 +128,7 @@ internal class MobileNodes {
         val pkg = root.packageName
         val uniqueId = if (android.os.Build.VERSION.SDK_INT >= 33) target.uniqueId else null
         // A keyboard can move a control. Only accept that move for an identifiable
-        // original node, then freeze its new bounds through the final dispatch check.
+        // original node in the same batch.
         val canMove = continuing && (uniqueId != null || viewId != null ||
             !label.isNullOrBlank() || !description.isNullOrBlank() || !hint.isNullOrBlank())
         fun valid(bounds: Rect?) = (source === target || (source.refresh() && source.isVisibleToUser && !source.isPassword &&
@@ -141,33 +141,15 @@ internal class MobileNodes {
             target.hintText?.toString() == hint && target.viewIdResourceName == viewId && target.className?.toString() == className &&
             (text == null || target.isEditable) && target.actionList.any { it.id == action }
         if (!valid(if (canMove) null else target.bounds())) return null
-        val bounds = target.bounds()
-        val title = description?.takeIf { it.isNotBlank() } ?: label?.takeIf { it.isNotBlank() }
-            ?: "${className?.substringAfterLast('.')} ${bounds.toShortString()}"
-        val prompt = when (action) {
-            Node.ACTION_SET_TEXT -> context.getString(R.string.mobile_type, title.take(80), text)
-            Node.ACTION_SCROLL_FORWARD -> context.getString(R.string.mobile_forward, title.take(80))
-            Node.ACTION_SCROLL_BACKWARD -> context.getString(R.string.mobile_backward, title.take(80))
-            else -> context.getString(R.string.mobile_tap, title.take(80))
-        }
-        val confirm = when (action) {
-            Node.ACTION_CLICK -> !MobilePolicy.navigation(label, description, viewId) || target.isCheckable
-            Node.ACTION_SET_TEXT -> !MobilePolicy.ordinaryField(label, description, hint, viewId, target.inputType)
-            else -> false
-        }
+        val accepted = target.performAction(action, text?.let {
+            Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, it) }
+        })
+        if (!accepted) return NodeOutcome.REJECTED
         // Some editors publish the new value synchronously without a text-change event.
-        return Input(prompt, bounds, confirm, textApplied = {
-            text != null && target.refresh() && target.isVisibleToUser && !target.isPassword &&
-                target.packageName == pkg && target.text?.toString() == text
-        }) {
-            valid(bounds) && target.performAction(action, text?.let {
-                Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, it) }
-            })
+        if (args.optBoolean("batch") && text != null && target.refresh() && target.isVisibleToUser &&
+            !target.isPassword && target.packageName == pkg && target.text?.toString() == text) {
+            return NodeOutcome.TEXT_APPLIED
         }
+        return NodeOutcome.ACCEPTED
     }
 }
-
-internal class Input(
-    val description: String, val bounds: Rect?, val confirm: Boolean,
-    val textApplied: () -> Boolean = { false }, val perform: () -> Boolean,
-)

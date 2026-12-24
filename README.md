@@ -1,88 +1,130 @@
-# a13n Go
+<h1 align="center">a13n Go</h1>
 
-[![Android](https://img.shields.io/badge/Android-11%2B-3DDC84)](https://developer.android.com/about/versions/11)
+<p align="center">
+  Run <a href="https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui">Harness UI</a> on your Android phone or connect to your own server.<br>
+  With <b>Live Mobile</b>, talk to your agent while it works across Android apps.
+</p>
 
-a13n Go runs [Harness UI](https://github.com/converge-ai-labs/agent-foundation/tree/main/packages/a13n-harness-ui)
-on Android. Local and remote workspaces open in native chat by default.
-Double-tap the native chat title to open Web UI. In Web UI, double-tap the
-title area in the top row to return to native chat. Swipe right on a new conversation to open the sidebar. Pull down to refresh a conversation, a
-workspace list, settings, or the current Web UI page.
+<p align="center">
+  <a href="https://developer.android.com/about/versions/11"><img alt="Android 11+" src="https://img.shields.io/badge/Android-11%2B-5546B8?style=flat-square&amp;logo=android&amp;logoColor=white"></a>
+  <img alt="ARM64" src="https://img.shields.io/badge/ARM64-5546B8?style=flat-square">
+</p>
 
-## Getting started
+<p align="center">
+  <a href="#getting-started">Get started</a> ·
+  <a href="#live-mobile">Live Mobile</a> ·
+  <a href="#harness-ui-on-android">Harness UI on Android</a> ·
+  <a href="#development">Build the APK</a>
+</p>
 
-1. Install the APK on an ARM64 device running Android 11 or later. To build
-   the APK yourself, see [Development](#development).
-2. Open **a13n Go** and select **Run on this phone** or **Connect to remote**.
-   For a remote workspace, enter your Harness UI server’s HTTPS address.
-   Leave the instance API key blank when the server allows passwordless access.
-   You can also paste a Harness UI HTTPS sign-in link.
-   See the [Harness UI server guide](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/running-webui.md)
-   for HTTPS setup. The rest of these steps apply to the local workspace.
-3. Wait for the app to unpack the local workspace from the APK. Local setup
-   can run offline.
-4. Tap **Open Harness setup**. In **Set up Harness**, choose **API Key**,
-   select your provider and model, and finish setup. Double-tap the title
-   area in the top row to return to native chat.
-5. Start a conversation and ask the agent to run `uname -sm`, `pwd`, and
-   `python --version` to check your workspace.
+| Choose a workspace | Pause Live Mobile | Review a session |
+| :---: | :---: | :---: |
+| <img src="docs/images/workspaces.png" width="260" alt="Choose between running Harness on the phone and connecting to a remote server"> | <img src="spec/images/live-mobile-controls.png" width="260" alt="Paused Live Mobile notification over Clock with Resume and End controls"> | <img src="docs/images/live-history.png" width="260" alt="Saved conversation with an expanded screenshot tool call and two completed batches of actions"> |
 
 ## Live Mobile
 
-Choose **Mobile** in the native sidebar. Select a realtime model and turn on
-**Play spoken replies** for audio output. Playback defaults to off each time
-the page opens. Add a realtime model in HUI settings if the list is empty.
+Ask **“Open Clock and switch to Stopwatch.”** Watch the agent navigate, then
+say **“Start it.”** The microphone stays active as you switch apps. The agent
+can read visible controls, inspect screenshots, type, tap, drag and use Android
+navigation. You can follow replies on screen or listen to them aloud.
 
-Tap **Start Live Mobile**. If prompted, enable **a13n Go** in Android
-accessibility settings, return to Go, and tap **Start Live Mobile** again.
-Confirm cross-app control and allow microphone access, notifications and
-screen sharing. Go returns to
-Home and shows a listening capsule. Try “Open Clock and switch to Stopwatch.”
+> **Cross-app access** lets the agent send messages, delete data or make
+> payments without another prompt. Go asks the model to confirm sensitive
+> actions but does not enforce confirmation. End sharing before opening
+> sensitive content.
 
-The microphone stays active across apps. The selected model can read
-visible controls and request individual screenshots for visual details.
-Live access follows the foreground, including Home, Settings and Go itself.
-If an app fails to appear, the assistant can inspect the current screen
-and request a tap on a visible launcher icon.
-Ask to go Home to return to the launcher while keeping Live active.
-Live can use system navigation, open notifications and quick settings,
-and use gestures such as double tap, long press, drag and pinch on a fresh
-screenshot. Available system actions depend on your device and Android version.
+**Start a session.** In a [local workspace](#getting-started), open **Mobile**
+from the sidebar. Pick a realtime model or add one in **Settings → Models**.
+Turn on **Play spoken replies** if you want audio. It defaults to off each time
+you open the page. Tap **Start Live Mobile**, enable accessibility for a13n Go
+if prompted, then return to Go and continue setup. Confirm cross-app control
+and allow microphone access, notifications and screen sharing. Go takes you
+to the Home screen.
 
-Go does not record video or upload frames on a timer. Screenshots can
-include notifications and private information. Stop before opening
-sensitive content. The capsule shows tool activity and a short reply.
+**Take over.** Use the notification or **Mobile** page to pause, resume or
+end the session. Pause mutes the mic and suspends screen access and control.
+Touching the screen leaves control active. Locking the phone ends the session.
 
-Expand the capsule and tap the red square to stop. You can also stop from
-the notification or **Mobile** page. Locking the screen ends the session.
-Go sets no fixed session duration. Providers may limit or charge for usage.
+**Review the result.** Open the saved conversation to see the transcript,
+replies, tool results and screenshots. Opening the conversation does not restart sharing.
+Provider usage charges and session limits may apply.
 
-Live Mobile runs taps and text entry directly after session consent.
-The model is instructed to ask before sensitive actions or when your intent
-is unclear. This depends on model behavior. Answer by voice. With spoken
-replies off, read the question in the capsule.
+<details>
+<summary><b>Cross-app permissions, screenshots and reply notifications</b></summary>
 
-In ordinary owner chats, choose Control or read-only Guide at the first
-app launch. Ordinary Control still requires capsule approval for sensitive
-or unfamiliar controls. Expand and tap the check mark to approve.
+Live Mobile can inspect Home, Settings and Go itself. It captures screenshots
+after action batches and on request. Go does not record video or upload frames
+on a timer. Screenshots may include notifications and other private information
+and can be sent to the model provider and saved in conversation history.
 
-Both grants apply across apps for the current run.
-Touch the app or tap pause to take over. Tap play to resume.
-Long labels scroll automatically. Tap the text to expand both lines and tap
-again to collapse. Drag the capsule from the top center to dock it along
-either side, in a corner or at the bottom center.
+While Go is in the background, each completed reply replaces the previous
+reply notification and expires after ten seconds. Text can appear on the lock
+screen, in notification history and on shared screens. Disable **Live Mobile
+replies** in Android notification settings to hide these alerts. The latest
+reply remains on the **Mobile** page during the session.
+
+Regular owner chats can also operate apps. Go asks for cross-app access on
+the first app launch of each run. Use the notification to pause, resume or
+end access. Both modes require control notifications to stay enabled.
+
+See the [Live Mobile specification](spec/live-mobile.md) for supported actions
+and session behavior.
+
+</details>
+
+## Harness UI on Android
+
+Native chat and the [Harness Web UI](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/webui.md)
+share conversations in the same workspace. Double-tap the chat title to open
+Web UI. Double-tap the title area in the top row to return to native chat.
+
+| Task | What you can do |
+| --- | --- |
+| Choose an agent and model | Configure providers, API keys and agents in **Settings**. Use the model picker in the chat composer to switch models. |
+| Work on a project | Ask the agent to read files, edit code or run tests. Open Web UI to browse files, inspect Git changes and use the terminal on a supported host. |
+| Follow a run | Read formatted replies and image attachments in native chat. Expand a tool call to inspect its input and output. Open Web UI to answer pending questions or approve actions. |
+| Find a conversation | Search the sidebar or group conversations by project or status. Check which runs are in progress, need attention or have finished. |
+| Manage follow-ups | Open an **Inbox** item to return to its conversation, mark it done or reopen it. Use **Plans** to check the next run, pause or resume a schedule, or open Web UI to manage it. |
+| Extend an agent | Give an agent reusable instructions with Skills or connect tools through MCP servers. See the [Harness UI tools guide](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/extensions-and-mcp.md) for setup. |
+
+Swipe right on a new conversation to open the sidebar. Pull down to refresh
+a conversation, a workspace list, settings or the current Web UI page.
+
+## Getting started
+
+[Build and install the APK](#development) on an **ARM64 device running Android 11 or later**.
+Open **a13n Go** and choose where Harness runs.
+
+### Run on this phone
+
+1. Tap **Run on this phone**. Go unpacks Debian, Python and Harness UI from
+   the APK. This step works offline.
+2. Tap **Open Harness setup**. In **Set up Harness**, choose **API Key**,
+   configure your provider and model, then double-tap the top title area
+   to return to native chat.
+3. Ask the agent to run `uname -sm`, `pwd` and `python --version` to check
+   the workspace. For voice control, open [Live Mobile](#live-mobile).
+
+### Connect to remote
+
+1. Tap **Connect to remote** and enter your Harness UI server’s HTTPS address
+   or paste an HTTPS sign-in link.
+2. Enter the instance API key if required, then tap **Connect**. Leave the key
+   blank for passwordless servers. See the [server guide](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/running-webui.md)
+   for HTTPS setup.
+
+Commands run on the remote host. Choose **Run on this phone** to use Live
+Mobile on this device.
 
 ## Running locally
 
-The app starts Harness UI on a private loopback port. Native chat and Web UI
-use the same conversations. Native chat displays tool progress, Markdown, and
-image attachments. Use Web UI for advanced settings and actions that need your
-input. You can disconnect your phone from the
-computer after installation.
+Go starts Harness UI on a private loopback port. You can disconnect your
+computer after installation. Shell commands run with the app’s permissions,
+so use trusted projects and tools. Keep Go open during long tasks because
+Android may stop background processes.
 
-Shell commands run with the app's permissions. Use trusted projects and tools.
-Keep the app open during long tasks because Android may stop background
-processes. Clearing app storage deletes your local profile, conversations,
-workspace files, and installed packages.
+Workspace files and installed packages persist between launches. **Clearing
+app storage deletes them along with your local profile and conversations.**
 
 ## Development
 

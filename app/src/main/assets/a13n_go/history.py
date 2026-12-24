@@ -2,18 +2,21 @@
 
 import asyncio
 import json
+import logging
+import re
 from datetime import UTC, datetime
 
 from a13n_harness import __version__ as harness_version
 from a13n_harness.state import HarnessState
+from a13n_harness_ui.chat_titles import TitleMessage
 from a13n_harness_ui.composition.models import (
     ResolvedAgentNode, ResolvedEnvironmentProfile, ResolvedModelRecipe, ResolvedRunComposition,
 )
 from a13n_harness_ui.configuration.models import canonical_digest
-from a13n_harness_ui.conversation import ConversationExcerpt, checkpoint_excerpt
+from a13n_harness_ui.conversation import ConversationExcerpt, checkpoint_excerpt, excerpt_text
 from a13n_harness_ui.display_history import import_display_history
 from a13n_harness_ui.environment_profiles import FULL_CONTROL_PROFILE
-from a13n_harness_ui.errors import StoreConflictError, StoreIntegrityError
+from a13n_harness_ui.errors import HarnessUiError, StoreConflictError, StoreIntegrityError
 from a13n_harness_ui.storage.checkpoint_lock import checkpoint_lock
 from a13n_harness_ui.storage.continuations import publish_continuation, remove_continuation
 from a13n_harness_ui.storage.contracts import Continuation
@@ -65,6 +68,19 @@ def tool_result(content):
     return {key: value for key, value in content.items() if key in keys and isinstance(value, (str, int, bool))}
 
 
+def tool_summary(part):
+    # CodeAct programs and stored values can contain arbitrary screen or input text.
+    content = tool_result(part.content) if part.tool_name.startswith("mobile_") else {}
+    if part.outcome == "retried" and not content:
+        content = {"error": "Tool input validation failed"}
+    outcome = part.outcome
+    if outcome == "success" and (content.get("accepted") is False or any(
+        key in content for key in ("error", "stopped_at", "snapshot_error", "screenshot_error")
+    )):
+        outcome = "failed"
+    return content, outcome
+
+
 def conversation_messages(messages, screenshots):
     """Keep speech as text and mobile tool summaries in normal chat format."""
     history = []
@@ -95,15 +111,7 @@ def conversation_messages(messages, screenshots):
                 args = tool_args(part) if part.tool_name == "mobile_batch" else {}
                 parts.append(ToolCallPart(part.tool_name, args, tool_call_id=part.tool_call_id))
             elif isinstance(part, ToolReturnPart):
-                # CodeAct programs and stored values can contain arbitrary screen or input text.
-                content = tool_result(part.content) if part.tool_name.startswith("mobile_") else {}
-                if part.outcome == "retried" and not content:
-                    content = {"error": "Tool input validation failed"}
-                outcome = part.outcome
-                if outcome == "success" and (content.get("accepted") is False or any(
-                    key in content for key in ("error", "stopped_at", "snapshot_error", "screenshot_error")
-                )):
-                    outcome = "failed"
+                content, outcome = tool_summary(part)
                 metadata = screenshots.get(part.tool_call_id)
                 parts.append(ToolReturnPart(
                     part.tool_name, content, tool_call_id=part.tool_call_id, timestamp=part.timestamp, metadata=metadata,
@@ -142,6 +150,7 @@ class MobileHistory:
         self.settings = settings
         self.guidance = guidance
         self.thread_id = None
+        self.pending_title_version = None
         self.composition = None
         self.head = None
         self.messages = []
@@ -152,6 +161,28 @@ class MobileHistory:
         if self.thread_id is None:
             thread = await self.ctx.create_thread(title="Live Mobile", hidden=False)
             self.thread_id = thread.thread_id
+            if self.source.document.auto_chat_title:
+                self.pending_title_version = thread.metadata_version
+
+    async def _set_initial_title(self, text, version):
+        model_id = self.source.document.chat_title_model
+        try:
+            if model_id:
+                title = await self.ctx.host._generate_chat_title(
+                    self.thread_id, [TitleMessage("user", text)], self.source, model_id,
+                )
+            else:
+                sentence = re.split(
+                    r"(?<=[。！？])|(?<=[.!?])\s+|(?<=[\u3400-\u9fff][!?])(?=[\u3400-\u9fff])",
+                    text, maxsplit=1,
+                )[0]
+                title = excerpt_text(sentence, 64)
+                if not title:
+                    return
+            await self.ctx.update_thread(self.thread_id, expected_metadata_version=version, title=title)
+        except HarnessUiError as exc:
+            if exc.code not in {"thread_metadata_conflict", "thread_missing"}:
+                logging.getLogger(__name__).info("Live Mobile title unavailable: %s", exc.code)
 
     async def capture_screenshot(self, part, supplemental=None):
         if self.detached or not isinstance(part, ToolReturnPart) or part.tool_name not in (
@@ -272,3 +303,16 @@ class MobileHistory:
             if previous is not None:
                 await remove_continuation(self.store.objects, previous)
         await self.ctx.host._summary_hub.publish(kind="thread", thread_id=self.thread_id)
+        if self.pending_title_version is not None:
+            # The display excerpt truncates long requests, including URLs used by HUI for titles.
+            text = next((
+                part.content for message in messages if isinstance(message, ModelRequest)
+                for part in message.parts if isinstance(part, UserPromptPart) and part.content.strip()
+            ), None)
+            if text is None:
+                return
+            # Consume the creation version once, even if more turns arrive while the model runs.
+            version = self.pending_title_version
+            self.pending_title_version = None
+            if thread.metadata_version == version:
+                self.ctx.start_soon(lambda: self._set_initial_title(text, version))

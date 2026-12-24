@@ -1,0 +1,15 @@
+<!-- The sixfold logo repeats every 60 degrees. System UI advances the frames. -->
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android" android:oneshot="false">
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="0" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="5" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="10" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="15" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="20" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="25" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="30" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="35" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="40" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="45" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="50" /></item>
+    <item android:duration="40"><rotate android:drawable="@drawable/ic_live_notice" android:fromDegrees="55" /></item>
+</animation-list>
