@@ -68,18 +68,15 @@ faster one during tool calls. Listening and paused states use a static icon.
 Android controls animation rendering. Tool failures appear as a generic
 warning until the next tool call.
 
-The voice service posts a separate public
-heads-up notification when a turn ends while Go is in the background and
-control is active. It uses the last nonempty assistant message after the
-last tool call. Streaming updates, tool names and raw tool errors never
-trigger a banner. A new reply replaces the previous notification. Tapping
-it opens Go. The reply notification expires after ten seconds or when the
-session ends. Android controls banner timing and may suppress alerts.
+Live replies update the ongoing control notification. The promoted label and
+expanded notification receive the same reply text. Android decides how much
+to display. Reply previews are public during screen sharing. Go honors an
+existing opt-out on the former reply channel without posting to it.
+A new tool call or pause clears the preview.
+After eight seconds without an update, the notification returns to its status.
 The native Mobile page shows the latest assistant message.
 
-| Public reply over Clock | Paused session |
-| --- | --- |
-| ![Live reply](images/live-mobile-reply.png) | ![Resume and end controls](images/live-mobile-controls.png) |
+![Resume and end controls](images/live-mobile-controls.png)
 
 Stopping the projection, losing accessibility, locking the screen, ending
 the connection or using Stop ends the session.
@@ -94,7 +91,7 @@ Pause sends silence and suspends actions. Resume restores the previous
 microphone state. HUI sends zero to toggle mute, negative lengths for
 optional playback PCM and positive lengths for UTF-8 JSON with a
 `state` of `thinking`, `acting` or `idle`. Tool results include a `failed`
-boolean. Turn completion includes up to 640 characters of reply text.
+boolean. Streaming and final updates can include the full reply text.
 The WebSocket carries full assistant messages for the native and Web pages.
 Audio playback runs on a separate worker.
 
@@ -140,7 +137,7 @@ run directly. Ordinary chat uses a separate ongoing notification with pause,
 resume and end actions. Notification commands are scoped to the current
 session. Dismissing a control notification, blocking the control channel or
 disabling app notifications ends access for both ordinary chat and Live.
-Turning off reply alerts or Live Update promotion leaves the grant active.
+Turning off Live Update promotion leaves the grant active.
 
 Stop revokes access. Lock, service loss, runtime
 shutdown or run completion also end access. No grant survives a restart.
@@ -309,7 +306,7 @@ Decline screen sharing and check that no microphone service or notification
 remains. Start again and grant sharing. Verify Home and the listening
 notification appear before giving an instruction. Check that touching Home
 leaves control active. Pause explicitly and check that Resume restores the
-previous microphone state and End removes both notifications. Repeat with
+previous microphone state and End removes the notification. Repeat with
 Live Updates disabled using the notification shade. Verify no capture surface is
 active while idle. Check a batch ending with Home during a transition.
 Use the emulator console recorder for separate clips. On Android 17,
@@ -333,12 +330,11 @@ In ordinary chat, disable the control channel and verify a launch is rejected.
 Enable it and grant access to Clock. Switch to Stopwatch and back without
 another prompt. Disable the control channel mid-run and verify the next
 snapshot fails. Re-enable it, grant access again and repeat with Live.
-Check that the microphone and projection stop. In a fresh run, verify
-disabling only the reply channel leaves the controls usable.
+Check that the microphone and projection stop.
 
 Pause before requesting a snapshot and verify the request
 waits for Resume. Repeat with End and verify the request fails.
 
-In Live, check that successive completed answers replace the public banner.
+In Live, verify that reply previews update the same notification and expire after eight seconds.
 Verify that a failed tool call shows a generic warning and no raw error text
 in the control notification.

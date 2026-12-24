@@ -181,7 +181,6 @@
     <string name="live_closing">正在结束会话…</string>
     <string name="live_checking">正在检查无障碍服务…</string>
     <string name="live_model">实时模型</string>
-    <string name="live_reply_channel">Live Mobile 回复</string>
     <string name="live_playback">播放语音回复</string>
     <string name="live_models_empty">请先在 Harness 模型设置中添加支持的实时模型。</string>
     <string name="live_enable_accessibility">开启无障碍服务</string>

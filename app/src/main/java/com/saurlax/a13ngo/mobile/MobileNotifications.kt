@@ -14,31 +14,10 @@ import com.saurlax.a13ngo.R
 private const val CHAT_NOTICE = 44
 internal const val NOTICE = 42
 private const val CHANNEL = "live_voice"
-internal const val REPLY_NOTICE = 43
-private const val REPLY_CHANNEL = "live_replies"
 
 private fun Context.openMobile() = PendingIntent.getActivity(
     this, 0, Intent(this, com.saurlax.a13ngo.MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
 )
-
-internal fun Context.showLiveReply(text: String) {
-    val manager = getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(NotificationChannel(
-        REPLY_CHANNEL, getString(R.string.live_reply_channel), NotificationManager.IMPORTANCE_HIGH,
-    ))
-    val notification = Notification.Builder(this, REPLY_CHANNEL)
-        .setSmallIcon(R.drawable.ic_live_notice)
-        .setContentTitle(getString(R.string.chat_live_mobile))
-        .setContentText(text)
-        .setStyle(Notification.BigTextStyle().bigText(text))
-        .setContentIntent(openMobile())
-        // Android redacts private heads-up notifications during screen sharing.
-        .setVisibility(Notification.VISIBILITY_PUBLIC)
-        .setAutoCancel(true)
-        .setTimeoutAfter(10_000)
-        .build()
-    manager.notify(REPLY_NOTICE, notification)
-}
 
 internal fun Context.ensureMobileChannel(): Boolean {
     val manager = getSystemService(NotificationManager::class.java)
@@ -87,7 +66,7 @@ class MobileControls : BroadcastReceiver() {
 
 internal fun Context.controlNotice(
     id: String, title: Int, shortText: Int, detail: String, paused: Boolean,
-    icon: Int = R.drawable.ic_live_notice, canPause: Boolean = true,
+    icon: Int = R.drawable.ic_live_notice, canPause: Boolean = true, reply: String = "",
 ): Notification {
     fun command(name: String) = PendingIntent.getBroadcast(this, 0,
         Intent(this, MobileControls::class.java).setAction("$name-$id"), PendingIntent.FLAG_IMMUTABLE)
@@ -95,14 +74,15 @@ internal fun Context.controlNotice(
     return Notification.Builder(this, CHANNEL)
         .setSmallIcon(icon)
         .setContentTitle(getString(title))
-        .setContentText(detail)
+        .setContentText(reply.ifEmpty { detail })
+        .apply { if (reply.isNotEmpty()) setVisibility(Notification.VISIBILITY_PUBLIC) }
         .setStyle(Notification.BigTextStyle().bigText(detail))
         .setContentIntent(openMobile())
         .setDeleteIntent(end)
         .setOngoing(true).setOnlyAlertOnce(true)
         .apply {
             if (Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
-                setShortCriticalText(getString(shortText))
+                setShortCriticalText(reply.ifEmpty { getString(shortText) })
                 setRequestPromotedOngoing(true)
             }
             if (canPause) {

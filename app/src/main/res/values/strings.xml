@@ -182,7 +182,6 @@
     <string name="live_closing">Ending the session…</string>
     <string name="live_checking">Checking accessibility…</string>
     <string name="live_model">Realtime model</string>
-    <string name="live_reply_channel">Live Mobile replies</string>
     <string name="live_playback">Play spoken replies</string>
     <string name="live_models_empty">Add an eligible realtime model in Harness to start Live Mobile.</string>
     <string name="live_enable_accessibility">Enable accessibility</string>

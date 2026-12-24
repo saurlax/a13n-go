@@ -71,9 +71,7 @@ class MobileModule(private val activity: Activity) {
         host.session = this
         audio = session
         host.liveEvents(true)
-        session.onReply = { text ->
-            if (active() && !paused && !activity.hasWindowFocus()) activity.showLiveReply(text)
-        }
+        session.canShowReply = ::active
         session.setPaused = { if (it) pause() else resume() }
         session.update?.invoke()
         try {
@@ -751,9 +749,9 @@ class MobileModule(private val activity: Activity) {
         frame = null
         pkg = ""
         val session = audio
-        audio?.onReply = null
         if (session != null) service?.liveEvents(false)
         wake = null
+        audio?.canShowReply = null
         audio?.setPaused = null
         audio = null
         paused = false
