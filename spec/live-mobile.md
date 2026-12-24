@@ -67,7 +67,17 @@ signed 32-bit integer to start recording after the model connects.
 Pause sends silence and suspends actions. Resume restores the previous
 microphone state. HUI sends zero to toggle mute, negative lengths for
 optional playback PCM and positive lengths for UTF-8 reply previews
-(up to 160 characters, 640 bytes). Pause takes priority over reply previews.
+(up to 160 characters, 640 bytes). The capsule shows the first available text
+or speech transcript and updates it as the reply streams. Longer previews
+show the latest 159 characters after an ellipsis. Tool activity and pause
+take priority over previews. Audio playback runs on a separate worker so
+a blocking audio write cannot delay the next preview.
+
+With spoken replies enabled, Go suppresses microphone input while the
+built-in speaker plays and briefly after it drains, to keep the assistant's
+reply from triggering a new turn. Headphone routes keep listening during
+playback. The model's voice activity detection uses a 450 ms end-of-speech
+silence target for voice sessions.
 
 Only the dedicated voice session receives `mobile_screenshot`. It requests
 one JPEG when the accessibility tree lacks visual details. Android attaches

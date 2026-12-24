@@ -4,11 +4,15 @@ import android.annotation.SuppressLint
 import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
 import android.net.LocalSocket
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import java.io.*
 import java.util.UUID
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 internal class VoiceSession(
@@ -25,6 +29,10 @@ internal class VoiceSession(
     var update: (() -> Unit)? = null
     var onStop: (() -> Unit)? = null
     @Volatile private var player: AudioTrack? = null
+    @Volatile private var speakerRoute = true
+    private val playback = LinkedBlockingQueue<ByteArray>()
+    private val pendingBytes = AtomicInteger()
+    @Volatile private var queuedAudioFrames = 0L
     var recording = false
         private set
     var screen: ScreenCapture? = null
@@ -95,8 +103,13 @@ internal class VoiceSession(
                 if (size < 0) {
                     require(size in -buffer.size..-2 && size % 2 == 0 && outputRate > 0)
                     source.readFully(buffer, 0, -size)
-                    val track = player ?: continue
-                    if (!muted && track.write(buffer, 0, -size) != -size) break
+                    if (!muted && player != null) {
+                        // Keep the controls reader free while AudioTrack waits for space.
+                        if (pendingBytes.addAndGet(-size) > outputRate * 2 * 30) {
+                            throw IOException("Live playback backlog exceeded 30 seconds")
+                        }
+                        playback.add(buffer.copyOf(-size))
+                    }
                     continue
                 }
                 require(size in 1..640)
@@ -109,6 +122,54 @@ internal class VoiceSession(
 
     private fun format(rate: Int, channels: Int) = AudioFormat.Builder()
         .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(channels).build()
+
+    private fun buildPlayer(): AudioTrack = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioFormat(format(outputRate, AudioFormat.CHANNEL_OUT_MONO))
+        .apply {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val minimum = AudioTrack.getMinBufferSize(
+                    outputRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                )
+                setBufferSizeInBytes(maxOf(minimum, outputRate * 2 / 5))
+            }
+        }
+        .build().apply {
+            if (Build.VERSION.SDK_INT >= 31) {
+                setStartThresholdInFrames(minOf(bufferSizeInFrames, outputRate * 80 / 1000))
+            }
+            addOnRoutingChangedListener({ routing ->
+                speakerRoute = when (routing.routedDevice?.type) {
+                    null, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE -> true
+                    else -> false
+                }
+            }, main)
+        }
+
+    private fun play(track: AudioTrack) {
+        try {
+            track.play()
+            while (!closed) {
+                val pcm = playback.take()
+                if (pcm.isEmpty() || closed) return
+                if (!muted) {
+                    val written = track.write(pcm, 0, pcm.size)
+                    if (written != pcm.size) throw IOException("Live playback wrote $written of ${pcm.size} bytes")
+                    queuedAudioFrames += written / 2
+                }
+                pendingBytes.addAndGet(-pcm.size)
+            }
+        } finally {
+            player = null
+            track.release()
+        }
+    }
+
+    private fun speakerIsPlaying(): Boolean {
+        val track = player ?: return false
+        return speakerRoute && (pendingBytes.get() > 0 || Integer.toUnsignedLong(track.playbackHeadPosition) < queuedAudioFrames)
+    }
 
     fun authorized() {
         try {
@@ -134,19 +195,20 @@ internal class VoiceSession(
                         echo = AcousticEchoCanceler.create(recorder.audioSessionId)
                         echo?.enabled = true
                     }
-                    player = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                        .setAudioFormat(format(outputRate, AudioFormat.CHANNEL_OUT_MONO)).build()
-                    player?.play()
+                    val track = buildPlayer()
+                    player = track
+                    worker("Live playback") { play(track) }
                 }
                 val sink = DataOutputStream(BufferedOutputStream(peer.outputStream))
                 val pcm = ByteArray(inputRate / 50 * 2)
                 var last: Mic? = null
+                var echoTail = 0L
                 recorder.startRecording()
                 check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                 main.post { if (!closed) ready(this) }
                 while (!closed) {
                     val wasMuted = muted
+                    val speakerWasPlaying = speakerIsPlaying()
                     val n = recorder.read(pcm, 0, pcm.size)
                     if (n <= 0 || closed) break
                     val state = mic
@@ -154,7 +216,10 @@ internal class VoiceSession(
                         sink.writeInt(state.code)
                         last = state
                     }
-                    if (state != Mic.LISTENING || wasMuted) pcm.fill(0)
+                    val now = SystemClock.elapsedRealtime()
+                    if (speakerWasPlaying || speakerIsPlaying()) echoTail = now + 160
+                    // Keep the provider's input clock running while suppressing speaker feedback.
+                    if (state != Mic.LISTENING || wasMuted || now < echoTail) pcm.fill(0)
                     sink.writeInt(n)
                     sink.write(pcm, 0, n)
                     sink.flush()
@@ -162,8 +227,7 @@ internal class VoiceSession(
             } finally {
                 echo?.release()
                 recorder.release()
-                player?.release()
-                player = null
+                if (outputRate > 0) playback.add(ByteArray(0))
             }
         }
     }

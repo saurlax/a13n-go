@@ -12,8 +12,8 @@ from a13n_harness_ui.model_accounts.api_keys import ApiKeyStore
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 from pydantic_ai.messages import (
-    FunctionToolResultEvent, PartEndEvent, RealtimeTurnCompleteEvent,
-    SpeechPart, TextPart, ToolCallPart,
+    FunctionToolResultEvent, PartDeltaEvent, PartEndEvent, PartStartEvent, RealtimeTurnCompleteEvent,
+    SpeechPart, SpeechPartDelta, TextPart, TextPartDelta, ToolCallPart,
 )
 
 from .bridge import open_voice, request
@@ -44,23 +44,57 @@ LIVE_INTERACTION = (
 )
 
 
+class ReplyPreview:
+    def __init__(self):
+        self.parts = {}
+        self.sent = ""
+
+    def update(self, event):
+        index = event.index
+        if isinstance(event, PartDeltaEvent):
+            delta = event.delta
+            if isinstance(delta, SpeechPartDelta) and delta.speaker == "assistant":
+                if delta.transcript is None:
+                    return
+                self.parts[index] = delta.transcript
+            elif isinstance(delta, TextPartDelta):
+                self.parts[index] = self.parts.get(index, "") + delta.content_delta
+            else:
+                return
+        elif isinstance(event.part, SpeechPart) and event.part.speaker == "assistant":
+            self.parts[index] = event.part.transcript or ""
+        elif isinstance(event.part, TextPart):
+            self.parts[index] = event.part.content
+        else:
+            return
+
+        caption = " ".join(" ".join(self.parts.values()).split())
+        if len(caption) > 160:
+            caption = "…" + caption[-159:]
+        if caption and caption != self.sent:
+            self.sent = caption
+            return caption
+
+
 async def observe(socket, stream, writer, history):
-    reply = ""
+    preview = ReplyPreview()
     async for item in stream:
         if not isinstance(item, HarnessEvent):
             continue
         event = item.event
+        if writer is not None and isinstance(event, (PartStartEvent, PartDeltaEvent, PartEndEvent)):
+            if caption := preview.update(event):
+                data = caption.encode()
+                writer.write(len(data).to_bytes(4, "big") + data)
+                await writer.drain()
         if isinstance(event, PartEndEvent):
             part = event.part
             if isinstance(part, SpeechPart) and part.transcript:
-                if part.speaker == "assistant":
-                    reply = part.transcript
                 await socket.send_json({"type": part.speaker, "text": part.transcript})
             elif isinstance(part, TextPart) and part.content:
-                reply = part.content
                 await socket.send_json({"type": "assistant", "text": part.content})
             elif isinstance(part, ToolCallPart):
-                reply = ""
+                preview = ReplyPreview()
                 await socket.send_json({"type": "tool", "text": part.tool_name})
         elif isinstance(event, FunctionToolResultEvent):
             await history.capture_screenshot(event.part, event.content)
@@ -68,15 +102,7 @@ async def observe(socket, stream, writer, history):
             if isinstance(result, dict) and result.get("error"):
                 await socket.send_json({"type": "notice", "text": result["error"]})
         elif isinstance(event, RealtimeTurnCompleteEvent):
-            if writer is not None and reply.strip():
-                # One bounded UTF-8 caption per response, never a stream of PCM.
-                caption = " ".join(reply.split())
-                if len(caption) > 160:
-                    caption = caption[:159] + "…"
-                data = caption.encode()
-                writer.write(len(data).to_bytes(4, "big") + data)
-                await writer.drain()
-            reply = ""
+            preview = ReplyPreview()
             await history.save(stream)
             await socket.send_json({"type": "turn"})
 
@@ -98,22 +124,38 @@ async def microphone(socket, stream, reader):
             await socket.send_json({"type": "voice_unavailable"})
 
 
-async def playback(stream, writer):
+async def playback(stream, writer, output_rate):
     async def send(pcm):
         for offset in range(0, len(pcm), 8192):
             chunk = pcm[offset:offset + 8192]
             writer.write((-len(chunk)).to_bytes(4, "big", signed=True) + chunk)
             await writer.drain()
 
-    queue = asyncio.Queue(maxsize=32)
+    queue = asyncio.Queue()
+    pending_bytes = 0
+    # Bound callback-based playback by audio duration. A fast provider may
+    # deliver several seconds of a response before AudioTrack plays them.
+    max_pending_bytes = output_rate * 2 * 30
+    overflowed = False
 
     def emit(frame):
-        with suppress(asyncio.QueueFull):
+        nonlocal pending_bytes, overflowed
+        if overflowed:
+            return
+        pending_bytes += len(frame)
+        if pending_bytes > max_pending_bytes:
+            overflowed = True
+            queue.put_nowait(None)
+        else:
             queue.put_nowait(frame)
 
     if stream.relay_part_audio(emit):
         while True:
-            await send(await queue.get())
+            frame = await queue.get()
+            if frame is None or overflowed:
+                raise BufferError("Live audio playback exceeded its buffer")
+            pending_bytes -= len(frame)
+            await send(frame)
     else:
         async for frame in stream.stream_audio():
             await send(frame)
@@ -189,7 +231,7 @@ async def run(ctx, socket, source, resource, model, settings, voice, speak, lang
                         await writer.drain()
                         tasks.append(asyncio.create_task(microphone(socket, stream, reader)))
                         if speak:
-                            tasks.append(asyncio.create_task(playback(stream, writer)))
+                            tasks.append(asyncio.create_task(playback(stream, writer, model.audio_output_sample_rate)))
                     done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                     for task in done:
                         task.result()
@@ -255,6 +297,11 @@ def backend(ctx):
                 )
                 voice = start.get("voice") is True
                 speak = voice and start.get("playback") is True
+                if voice:
+                    settings = {
+                        **settings,
+                        "turn_detection": {"sensitivity": "medium", "prefix_padding_ms": 320, "silence_duration_ms": 450},
+                    }
                 if speak and not model.profile.get("supports_audio_output", True):
                     await socket.close(code=4400)
                     return
