@@ -73,7 +73,7 @@ class LocalRuntime(private val context: Activity) {
         val module = File(root, "python/lib/python3.13/site-packages/a13n_go")
         File(plugin, "web").mkdirs()
         module.mkdirs()
-        for (name in listOf("__init__.py", "bridge.py", "live_mobile.py", "session.py", "app.toml", "web/index.js")) {
+        for (name in listOf("__init__.py", "bridge.py", "history.py", "live_mobile.py", "session.py", "app.toml", "web/index.js")) {
             val dest = File(if (name == "app.toml" || name.startsWith("web/")) plugin else module, name)
             context.assets.open("a13n_go/$name").use { input ->
                 dest.outputStream().use { input.copyTo(it) }

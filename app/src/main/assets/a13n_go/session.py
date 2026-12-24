@@ -1,4 +1,4 @@
-"""Owner WebUI connection to one ephemeral, mobile-only Harness Live run."""
+"""Owner WebUI connection to one mobile-only Harness Live run."""
 
 import asyncio
 import json
@@ -17,6 +17,7 @@ from pydantic_ai.messages import (
 )
 
 from .bridge import open_voice, request
+from .history import MobileHistory
 from .live_mobile import MobilePlugin, rule
 
 PLUGIN = f"app.a13n-go.{rule.attachment_id}"
@@ -43,7 +44,7 @@ LIVE_INTERACTION = (
 )
 
 
-async def observe(socket, stream, writer):
+async def observe(socket, stream, writer, history):
     reply = ""
     async for item in stream:
         if not isinstance(item, HarnessEvent):
@@ -62,6 +63,7 @@ async def observe(socket, stream, writer):
                 reply = ""
                 await socket.send_json({"type": "tool", "text": part.tool_name})
         elif isinstance(event, FunctionToolResultEvent):
+            await history.capture_screenshot(event.part, event.content)
             result = event.part.content
             if isinstance(result, dict) and result.get("error"):
                 await socket.send_json({"type": "notice", "text": result["error"]})
@@ -75,6 +77,7 @@ async def observe(socket, stream, writer):
                 writer.write(len(data).to_bytes(4, "big") + data)
                 await writer.drain()
             reply = ""
+            await history.save(stream)
             await socket.send_json({"type": "turn"})
 
 
@@ -143,7 +146,7 @@ async def receive(socket, stream, writer, ready):
             await stream.send(text, respond=True)
 
 
-async def run(socket, model, settings, voice, speak, language):
+async def run(ctx, socket, source, resource, model, settings, voice, speak, language):
     policy = LIVE_INTERACTION if voice else " Do not perform payments, send messages or delete data."
     prompt = (
         f"Use {language} unless the user requests "
@@ -154,6 +157,7 @@ async def run(socket, model, settings, voice, speak, language):
         definition_id="live-mobile", output_type=str, plugins=(MobilePlugin(PLUGIN, live=voice),),
     )
     stream = definition.live(model=model, model_settings=settings)
+    history = MobileHistory(ctx, source, resource, settings, prompt)
     reader = writer = None
     ready = asyncio.Event()
     try:
@@ -177,7 +181,7 @@ async def run(socket, model, settings, voice, speak, language):
                     return
                 ready.set()
                 await socket.send_json({"type": "ready", "rate": model.audio_input_sample_rate})
-                tasks = [asyncio.create_task(observe(socket, stream, writer))]
+                tasks = [asyncio.create_task(observe(socket, stream, writer, history))]
                 try:
                     if writer is not None:
                         # Android keeps the microphone off until the provider is connected.
@@ -209,6 +213,8 @@ async def run(socket, model, settings, voice, speak, language):
     finally:
         if writer is not None:
             writer.close()
+        if ready.is_set():
+            await history.save(stream)
 
 
 def backend(ctx):
@@ -256,7 +262,7 @@ def backend(ctx):
                     settings = {**settings, "output_modality": "text"}
                 try:
                     language = LANGUAGES.get(str(start.get("language")), "English")
-                    await run(socket, model, settings, voice, speak, language)
+                    await run(ctx, socket, source, resource, model, settings, voice, speak, language)
                 except TimeoutError:
                     await socket.close(code=4404)
                     return
