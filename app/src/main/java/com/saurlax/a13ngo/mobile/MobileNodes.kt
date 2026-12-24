@@ -59,6 +59,18 @@ internal class MobileNodes {
         return JSONObject().put("package", pkg).put("nodes", list)
     }
 
+    private fun label(args: JSONObject) = args.optString("node").takeIf {
+        args.optBoolean("batch") && it.isNotBlank() && !it.all(Char::isDigit)
+    }
+
+    private fun Node.matches(reference: String) =
+        text?.toString() == reference || contentDescription?.toString() == reference
+
+    fun missingLabel(args: JSONObject): Boolean {
+        val reference = label(args) ?: return false
+        return nodes.values.none { it.matches(reference) }
+    }
+
     fun prepare(context: Context, root: Node, method: String, args: JSONObject): Input? {
         val action = when (method) {
             "tap" -> Node.ACTION_CLICK
@@ -71,12 +83,11 @@ internal class MobileNodes {
             else -> return null
         }
         val reference = args.optString("node")
-        val byLabel = args.optBoolean("batch") && reference.isNotBlank() && !reference.all { it.isDigit() }
-        fun matches(node: Node) = node.text?.toString() == reference || node.contentDescription?.toString() == reference
+        val byLabel = label(args) != null
         fun actionable(node: Node) = node.isEnabled && node.actionList.any { it.id == action }
         // Some rows expose the visible label on a child of the clickable node.
         val source = if (byLabel) nodes.values.singleOrNull {
-            matches(it) && (actionable(it) || (action == Node.ACTION_CLICK && it in tapTargets))
+            it.matches(reference) && (actionable(it) || (action == Node.ACTION_CLICK && it in tapTargets))
         } else if (!args.has("continuation")) nodes[reference] else null
         val target = if (source != null && byLabel && action == Node.ACTION_CLICK) tapTargets[source] ?: source else source
         clear()
@@ -92,7 +103,7 @@ internal class MobileNodes {
         val className = target.className?.toString()
         val pkg = root.packageName
         fun valid() = (source === target || (source.refresh() && source.isVisibleToUser && !source.isPassword &&
-            source.windowId == target.windowId && source.packageName == pkg && matches(source))) &&
+            source.windowId == target.windowId && source.packageName == pkg && source.matches(reference))) &&
             target.refresh() && target.isVisibleToUser && !target.isPassword &&
             target.isEnabled && target.packageName == pkg && target.bounds() == bounds &&
             target.text?.toString() == label && target.contentDescription?.toString() == description &&

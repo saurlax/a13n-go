@@ -111,10 +111,10 @@ async def mobile_batch(
     """Run 1-32 ordered actions, stopping on failure. Returns accepted count, latest controls and a screenshot.
     Use open with package, key with key, or tap/type/swipe with node. Use exact unique visible text or description
     as node. A numeric node ID is valid only in the first step. Never guess IDs or reuse old IDs.
-    For numeric labels inspect first and use the ID.
+    For numeric labels inspect first and use the ID. Later steps briefly wait for a missing exact label.
     Never type secrets. Gestures use pixels from the latest screenshot (origin top left).
     Start with one gesture or a sequence of gesture kind tap on a stable surface. Group all independent
-    points into one batch. Stop before a navigation, layout change or any action needing verification.
+    points into one batch. End coordinate sequences before a navigation, layout change or any action needing verification.
     tap_interval_ms is the minimum start-to-start spacing for coordinate taps (default 10 ms).
     Increase it for slower controls. Each tap waits for Android to finish the previous one.
     For swipe/drag give end_x,end_y. For zoom give the farthest finger positions. Avoid the capsule.
@@ -174,6 +174,7 @@ class MobilePlugin(AbstractHarnessPlugin):
             tools = [mobile_batch, mobile_snapshot, mobile_screenshot]
             workflow = (
                 "Start on Home. Use mobile_batch for all inputs. Group predictable actions in one call. "
+                "For example, group open and tap when the exact unique label is known. "
                 "Use key home for the desktop and return_to_go only for a13n Go. "
                 "End the batch before a decision, sensitive commitment or uncertain transition. "
                 "For a request to change the current screen, inspect it and operate it before replying. "

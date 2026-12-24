@@ -21,6 +21,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.saurlax.a13ngo.MainActivity
 import com.saurlax.a13ngo.R
@@ -315,6 +316,32 @@ class MobileModule(private val activity: Activity) {
             result.fail("Guide is read-only. Describe the steps to the user.")
             return
         }
+        // A newly opened screen can publish its controls after the first observation.
+        // Refresh once before preparing the input. Never retry a dispatched action.
+        if (args.has("continuation") && (method == "tap" || method == "type" || method == "swipe") &&
+            nodes.missingLabel(args)) {
+            pending = result
+            main.postDelayed({
+                if (pending !== result || paused || result.isDone) return@postDelayed
+                val current = if (active()) host.rootInActiveWindow else null
+                if (current == null || observedFrame != gestureFrame(host, current)) {
+                    pending = null
+                    nodes.clear()
+                    result.fail("Batch interrupted. Inspect the current screen.")
+                    return@postDelayed
+                }
+                nodes.snapshot(current, pkg)
+                dispatchNode(host, current, method, args, result)
+            }, UI_OBSERVATION_DELAY_MS)
+            return
+        }
+        dispatchNode(host, root, method, args, result)
+    }
+
+    private fun dispatchNode(
+        host: MobileService, root: AccessibilityNodeInfo, method: String, args: JSONObject, result: Reply,
+    ) {
+        val live = audio
         val window = root.windowId
         val input = if (method == "back") {
             nodes.clear()
@@ -421,8 +448,7 @@ class MobileModule(private val activity: Activity) {
     }
 
     @Suppress("DEPRECATION") // Full display coordinates must not inherit the Go activity's bounds.
-    private fun gestureFrame(host: MobileService): GestureFrame {
-        val root = host.rootInActiveWindow
+    private fun gestureFrame(host: MobileService, root: AccessibilityNodeInfo? = host.rootInActiveWindow): GestureFrame {
         val display = checkNotNull(host.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
         val size = Point().also(display::getRealSize)
         return GestureFrame(root?.packageName?.toString(), root?.windowId,

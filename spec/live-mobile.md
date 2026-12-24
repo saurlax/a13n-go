@@ -141,6 +141,10 @@ non-numeric text or description from the latest observation. A tap can
 use a label on a child of a clickable row. Numeric references are node IDs
 and are valid only in the first step. The host checks the observation revision,
 window and display before continuing. Pause invalidates the revision.
+If a later node step names an exact label absent from the observation,
+Android waits 150 ms and reads the tree once more in the same window,
+package and display configuration. An existing label goes directly to
+normal validation. The extra read never retries an input.
 
 A rejection, ambiguous target or interrupted sequence stops the batch.
 The result reports `accepted_count` and, on interruption, one-based
