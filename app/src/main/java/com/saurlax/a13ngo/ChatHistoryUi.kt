@@ -192,6 +192,11 @@ internal fun HistoryRow(
     row: HistoryThread,
     active: Boolean,
     metadata: Set<HistoryField>,
+    enabled: Boolean,
+    sortable: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onAction: (HistoryAction) -> Unit,
     open: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -202,61 +207,50 @@ internal fun HistoryRow(
         color = if (active) colors.primaryContainer else Color.Transparent,
         contentColor = if (active) colors.onPrimaryContainer else colors.onSurface,
     ) {
-        Column(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.weight(1f).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.Center,
             ) {
-                if (row.pinned) HistoryPin() else Spacer(Modifier.size(16.dp))
-                Text(
-                    row.thread.title ?: stringResource(R.string.chat_new),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (active || row.unread) FontWeight.Medium else FontWeight.Normal,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (row.activeWorkers > 0) {
-                    val workers = stringResource(R.string.chat_history_workers, row.activeWorkers)
-                    Text(row.activeWorkers.toString(), Modifier.semantics { contentDescription = workers },
-                        style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                }
-                row.status?.let { HistoryMarker(it) }
-                if (row.unread) {
-                    val unread = stringResource(R.string.chat_history_unread)
-                    Canvas(Modifier.size(6.dp).semantics { contentDescription = unread }) {
-                        drawCircle(colors.primary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    when {
+                        row.pinned -> HistoryGlyph(HistoryAction.Pin, Modifier.size(16.dp))
+                        row.role == "coordinator" -> HistoryGlyph(HistoryAction.Promote, Modifier.size(16.dp))
+                        else -> Spacer(Modifier.size(16.dp))
+                    }
+                    Text(
+                        row.thread.title ?: stringResource(R.string.chat_new),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (active || row.unread) FontWeight.Medium else FontWeight.Normal,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (row.activeWorkers > 0) {
+                        val workers = stringResource(R.string.chat_history_workers, row.activeWorkers)
+                        Text(row.activeWorkers.toString(), Modifier.semantics { contentDescription = workers },
+                            style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                    }
+                    row.status?.let { HistoryMarker(it) }
+                    if (row.unread) {
+                        val unread = stringResource(R.string.chat_history_unread)
+                        Canvas(Modifier.size(6.dp).semantics { contentDescription = unread }) {
+                            drawCircle(colors.primary)
+                        }
+                    }
+                    if (row.starred) {
+                        val starred = stringResource(R.string.chat_history_starred)
+                        Text("★", Modifier.semantics { contentDescription = starred },
+                            style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                     }
                 }
-                if (row.starred) {
-                    val starred = stringResource(R.string.chat_history_starred)
-                    Text("★", Modifier.semantics { contentDescription = starred },
-                        style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                }
+                HistoryRowMetadata(row, metadata)
             }
-            HistoryRowMetadata(row, metadata)
+            HistoryActions(row, enabled, sortable, canMoveUp, canMoveDown, onAction)
         }
-    }
-}
-
-@Composable
-private fun HistoryPin() {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Canvas(Modifier.size(16.dp)) {
-        val unit = size.width / 16
-        fun line(x: Int, y: Int, toX: Int, toY: Int) = drawLine(
-            color, Offset(x * unit, y * unit), Offset(toX * unit, toY * unit), 1.2f * unit, StrokeCap.Round,
-        )
-        line(5, 3, 11, 3)
-        line(6, 3, 6, 7)
-        line(10, 3, 10, 7)
-        line(6, 7, 4, 9)
-        line(10, 7, 12, 9)
-        line(4, 9, 12, 9)
-        line(8, 9, 8, 13)
     }
 }
 

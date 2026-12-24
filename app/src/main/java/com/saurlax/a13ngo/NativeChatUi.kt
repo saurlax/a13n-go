@@ -1,6 +1,7 @@
 package com.saurlax.a13ngo
 
 import android.content.Context
+import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -177,7 +179,8 @@ internal fun NativeChat(
 
     MaterialTheme(colorScheme = if (dark) chatDark else chatLight) {
         ConversationDrawer(
-            api, thread?.id, state::select, onSection = { state.section = it }, openMobile = openMobile,
+            api, state, openMobile = openMobile,
+            openWeb = openWeb,
             swipeToOpen = section == null && thread == null && !state.writing,
         ) { openDrawer ->
             if (section != null) {
@@ -397,7 +400,7 @@ private fun ChatFeedback(state: NativeChatState, openWeb: () -> Unit) {
     val needsInput = state.details?.awaitingInput == true || operation?.status == "suspended"
     val failed = operation?.failure ?: if (operation?.status == "failed") stringResource(R.string.chat_run_failed) else null
     if (readIssue == null && actionIssue == null && !state.running && !state.writing &&
-        !needsInput && failed == null
+        !needsInput && failed == null && !state.acknowledgementFailed
     ) return
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
@@ -426,6 +429,7 @@ private fun ChatFeedback(state: NativeChatState, openWeb: () -> Unit) {
             }
             failed != null -> Text(failed, color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            state.acknowledgementFailed -> ChatIssueText(ChatIssue(R.string.chat_acknowledge_failed))
         }
     }
 }
@@ -512,10 +516,9 @@ private fun ChatComposer(
 @Composable
 private fun ConversationDrawer(
     api: ChatApi,
-    selected: String?,
-    onSelect: (ChatThread?) -> Unit,
-    onSection: (WorkspaceSection) -> Unit,
+    state: NativeChatState,
     openMobile: (() -> Unit)?,
+    openWeb: (String) -> Unit,
     swipeToOpen: Boolean,
     content: @Composable (openDrawer: () -> Unit) -> Unit,
 ) {
@@ -533,6 +536,36 @@ private fun ConversationDrawer(
     }
     var collapsedGroups by remember { mutableStateOf(emptySet<String>()) }
     val close: () -> Unit = { scope.launch { drawer.close() } }
+    val order = remember(preferences) { HistoryOrder(preferences) }
+    var task by remember(api) { mutableStateOf<HistoryTask?>(null) }
+    var revision by remember(api) { mutableIntStateOf(0) }
+    task?.let { current ->
+        fun finish(refresh: Boolean = true) {
+            task = null
+            if (refresh) revision++
+        }
+        HistoryActionDialog(
+            api, current,
+            onUpdated = { updated ->
+                when (current.action) {
+                    HistoryAction.Rename -> state.updateTitle(updated)
+                    HistoryAction.Fork -> {
+                        state.select(updated)
+                        close()
+                    }
+                    HistoryAction.Archive -> if (!current.row.archived && state.selected?.id == updated.id) state.select(null)
+                    HistoryAction.Pin -> if (!current.row.pinned) collapsedGroups = collapsedGroups - "pinned"
+                    else -> Unit
+                }
+                finish()
+            },
+            onRemoved = { ids ->
+                if (state.selected?.id in ids) state.select(null)
+                finish()
+            },
+            onClose = ::finish,
+        )
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = minOf(300.dp, maxWidth * 0.84f)
         ModalNavigationDrawer(
@@ -548,7 +581,22 @@ private fun ConversationDrawer(
                 ) {
                     if (drawer.isOpen || drawer.targetValue == DrawerValue.Open) {
                         ChatHistory(
-                            api, selected, onClose = close,
+                            api, state.selected?.id, onClose = close,
+                            order = order,
+                            revision = revision,
+                            onAction = { row, action ->
+                                val path = when (action) {
+                                    HistoryAction.Worker -> "/new?project=${Uri.encode(row.projectId.orEmpty())}" +
+                                        "&coordinator=${Uri.encode(row.thread.id)}"
+                                    HistoryAction.Share -> row.thread.webPath() + "?dialog=share"
+                                    HistoryAction.Details -> row.thread.webPath() + "?dialog=details"
+                                    else -> null
+                                }
+                                if (path != null) {
+                                    close()
+                                    openWeb(path)
+                                } else task = HistoryTask(row, action)
+                            },
                             grouping = grouping,
                             groupBy = {
                                 grouping = it
@@ -565,7 +613,7 @@ private fun ConversationDrawer(
                             },
                             onSection = {
                                 close()
-                                onSection(it)
+                                state.section = it
                             },
                             openMobile = openMobile?.let { launchMobile ->
                                 {
@@ -574,7 +622,7 @@ private fun ConversationDrawer(
                                 }
                             },
                             onSelect = {
-                                onSelect(it)
+                                state.selectHistory(it)
                                 close()
                             },
                         )
@@ -591,6 +639,9 @@ private fun ChatHistory(
     api: ChatApi,
     selected: String?,
     onClose: () -> Unit,
+    order: HistoryOrder,
+    revision: Int,
+    onAction: (HistoryThread, HistoryAction) -> Unit,
     grouping: HistoryGrouping,
     groupBy: (HistoryGrouping) -> Unit,
     metadata: Set<HistoryField>,
@@ -599,12 +650,18 @@ private fun ChatHistory(
     toggleGroup: (String) -> Unit,
     onSection: (WorkspaceSection) -> Unit,
     openMobile: (() -> Unit)?,
-    onSelect: (ChatThread?) -> Unit,
+    onSelect: (HistoryThread?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val history = remember(api) { WorkspaceItems(api::history) }
-    LaunchedEffect(history) { history.load() }
-    val sections = remember(history.items, grouping) { groupHistory(history.items, grouping) }
+    LaunchedEffect(history, revision) { history.refresh() }
+    val sections = remember(history.items, grouping, order.revision) {
+        groupHistory(history.items, grouping).map { section ->
+            if (grouping == HistoryGrouping.Projects && section.id != "pinned") {
+                section.copy(threads = order.arrange(section))
+            } else section
+        }
+    }
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -627,6 +684,12 @@ private fun ChatHistory(
     WorkspaceQuickLinks(onSection, openMobile)
     HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
     HistoryDisplayMenu(grouping, groupBy, metadata, toggleField)
+    history.issue?.let { issue ->
+        Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChatIssueText(issue, Modifier.weight(1f))
+            TextButton(onClick = { scope.launch { history.refresh() } }) { Text(stringResource(R.string.retry)) }
+        }
+    }
     RefreshPanel(history.refreshing, { scope.launch { history.pullToRefresh() } }, Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -638,22 +701,34 @@ private fun ChatHistory(
                     item(key = section.id) { HistoryHeading(section, expanded) { toggleGroup(section.id) } }
                 }
                 if (expanded) {
-                    items(section.threads, key = { "thread:" + it.thread.id }) { row ->
-                        HistoryRow(row, selected == row.thread.id, metadata) { onSelect(row.thread) }
+                    val rows = section.threads
+                    itemsIndexed(rows, key = { _, row -> "thread:" + row.thread.id }) { index, row ->
+                        val sortable = grouping == HistoryGrouping.Projects && !row.pinned
+                        HistoryRow(
+                            row, selected == row.thread.id, metadata,
+                            enabled = !history.busy,
+                            sortable = sortable,
+                            canMoveUp = rows.getOrNull(index - 1)?.bucket == row.bucket,
+                            canMoveDown = rows.getOrNull(index + 1)?.bucket == row.bucket,
+                            onAction = { action ->
+                                when (action) {
+                                    HistoryAction.Up -> order.move(section.id, rows, index, -1)
+                                    HistoryAction.Down -> order.move(section.id, rows, index, 1)
+                                    else -> onAction(row, action)
+                                }
+                            },
+                            open = { onSelect(row) },
+                        )
                     }
                 }
             }
             item {
-                val issue = history.issue
                 when {
                     history.loading && !history.refreshing -> Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
-                    issue != null -> Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ChatIssueText(issue, Modifier.weight(1f))
-                        TextButton(onClick = { scope.launch { history.refresh() } }) { Text(stringResource(R.string.retry)) }
-                    }
-                    history.next != null && !history.loading -> TextButton(onClick = { scope.launch { history.load() } }) { Text(stringResource(R.string.chat_more)) }
+                    history.issue != null -> Unit
+                    history.next != null && !history.busy -> TextButton(onClick = { scope.launch { history.load() } }) { Text(stringResource(R.string.chat_more)) }
                     history.items.isEmpty() && !history.loading -> Text(
                         stringResource(R.string.chat_history_empty),
                         Modifier.padding(14.dp),
