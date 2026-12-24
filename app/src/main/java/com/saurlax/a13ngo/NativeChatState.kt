@@ -4,7 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal class NativeChatState {
     var section by mutableStateOf<WorkspaceSection?>(null)
@@ -38,6 +40,9 @@ internal class NativeChatState {
     private var receipt by mutableStateOf<String?>(null)
     private var earlierMessages = emptyList<ChatMessage>()
     private var loadedEarlier = false
+    private var pendingRead: HistoryReadReceipt? = null
+    var acknowledgementFailed by mutableStateOf(false)
+        private set
 
     val running get() = receipt != null || details?.active == true
     val cancelReceipt get() = details?.receipt
@@ -49,6 +54,21 @@ internal class NativeChatState {
         draft = ""
         draftModelId = null
         reset(thread)
+    }
+
+    fun selectHistory(row: HistoryThread?) {
+        val sameThread = selected?.id == row?.thread?.id
+        select(row?.thread)
+        acknowledgementFailed = false
+        pendingRead = row?.readReceipt
+        if (sameThread && pendingRead != null) retry()
+    }
+
+    fun updateTitle(thread: ChatThread) {
+        if (selected?.id != thread.id) return
+        selected = thread
+        details = details?.copy(thread = thread)
+        retry()
     }
 
     fun retry() {
@@ -75,6 +95,8 @@ internal class NativeChatState {
 
     private fun reset(thread: ChatThread?) {
         selected = thread
+        acknowledgementFailed = false
+        pendingRead = null
         refreshing = false
         details = null
         receipt = null
@@ -87,7 +109,7 @@ internal class NativeChatState {
         operation = null
     }
 
-    suspend fun read(api: ChatApi, id: String) {
+    suspend fun read(api: ChatApi, id: String) = coroutineScope {
         val request = refresh
         try {
             chatRequest({ if (selected?.id == id) readIssue = it }) {
@@ -104,6 +126,16 @@ internal class NativeChatState {
                         receipt = null
                     }
                     if (refresh == request) refreshing = false
+                    // Only acknowledge the generation explicitly reopened from history.
+                    val opened = pendingRead
+                    if (opened != null && opened.id == id && opened.completionVersion == tail.completionVersion) {
+                        pendingRead = null
+                        launch {
+                            chatRequest({
+                                if (selected?.id == id && refresh == request) acknowledgementFailed = true
+                            }) { api.acknowledgeRead(opened) }
+                        }
+                    }
                     if (running) delay(1200)
                 } while (running && selected?.id == id)
             }

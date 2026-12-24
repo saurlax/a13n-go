@@ -240,7 +240,10 @@ class MainActivity : ComponentActivity() {
         webIssue = null
         webLoading = true
         webRefreshing = false
-        webAddress = if (path == null) address else address.buildUpon().encodedPath(path).clearQuery().build()
+        webAddress = if (path == null) address else address.buildUpon()
+            .encodedPath(path.substringBefore('?'))
+            .encodedQuery(path.substringAfter('?', "").ifEmpty { null })
+            .build()
     }
 
     private fun showNativeChat() {

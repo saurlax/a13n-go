@@ -25,6 +25,16 @@ internal data class ChatThreadPage(val threads: List<ChatThread>, val older: Str
 
 internal enum class HistoryStatus { Preparing, Running, Waiting, Failed, Unknown }
 
+internal data class DeletionPreview(
+    val version: Int,
+    val workersDigest: String?,
+    val workers: Int,
+    val schedules: Int,
+    val active: Int,
+)
+
+internal data class HistoryReadReceipt(val id: String, val readVersion: Long, val completionVersion: Long)
+
 internal data class HistoryLink(val url: String, val label: String, val title: String?)
 
 internal data class HistoryThread(
@@ -33,9 +43,21 @@ internal data class HistoryThread(
     val projectName: String,
     val touchedAt: String,
     val status: HistoryStatus?,
+    val metadataVersion: Int,
+    val role: String,
+    val source: String,
+    val child: Boolean,
+    val memory: Boolean,
+    val scheduled: Boolean,
+    val appOwned: Boolean,
+    val archived: Boolean,
+    val inactive: Boolean,
+    val pending: Boolean,
+    val autoFollowup: Boolean,
     val pinned: Boolean,
     val starred: Boolean,
     val unread: Boolean,
+    val readReceipt: HistoryReadReceipt?,
     val gitBranch: String?,
     val gitDetached: Boolean,
     val links: List<HistoryLink>,
@@ -68,7 +90,7 @@ internal data class ScheduleEntry(
 
 internal data class WorkspacePage<T>(val items: List<T>, val next: String?)
 
-internal data class ChatTranscript(val messages: List<ChatMessage>, val older: String?)
+internal data class ChatTranscript(val messages: List<ChatMessage>, val older: String?, val completionVersion: Long)
 
 internal data class ChatSetup(val needed: Boolean, val defaultAgentId: String?)
 
@@ -160,8 +182,18 @@ internal class ChatApi(address: Uri) {
     }
 
     suspend fun history(cursor: String?): WorkspacePage<HistoryThread> {
+        val pinned = mutableListOf<HistoryThread>()
+        if (cursor == null) {
+            // Pinning does not change touched_at, so older pins need their own query.
+            var next: String? = null
+            do {
+                val page = request("/api/threads/activity?limit=100&independent_only=true&pinned=true" + next.query())
+                pinned += page.getJSONArray("rows").objects().map { it.historyThread() }
+                next = page.optionalString("next_cursor")
+            } while (next != null)
+        }
         val page = request(
-            "/api/threads/activity?limit=30&independent_only=true&include_active=true" +
+            "/api/threads/activity?limit=30&independent_only=true&pinned=false&include_active=true" +
                 "&include_pending=true&include_starred=true" + cursor.query(),
         )
         val rows = page.optJSONArray("active_rows").objects() +
@@ -169,9 +201,64 @@ internal class ChatApi(address: Uri) {
             page.optJSONArray("starred_rows").objects() +
             page.getJSONArray("rows").objects()
         return WorkspacePage(
-            rows.map { it.historyThread() },
+            pinned + rows.map { it.historyThread() },
             page.optionalString("next_cursor"),
         )
+    }
+
+    suspend fun updateHistory(row: HistoryThread, action: HistoryAction, title: String): ChatThread {
+        val path = threadPath(row.thread.id)
+        val patch = when (action) {
+            HistoryAction.Unread -> return request("$path/unread", method = "POST").thread()
+            HistoryAction.Fork -> return request("$path/fork", method = "POST").thread()
+            HistoryAction.Promote -> return request("$path/coordinator", method = "POST").thread()
+            HistoryAction.Followup -> return request(
+                "$path/coordinator", JSONObject().put("auto_followup", !row.autoFollowup), "PATCH",
+            ).thread()
+            HistoryAction.Pin -> JSONObject().put("pinned", !row.pinned)
+            HistoryAction.Star -> JSONObject().put("starred", !row.starred)
+            HistoryAction.Rename -> JSONObject().put("title", title)
+            HistoryAction.Archive -> JSONObject().put("archived", !row.archived)
+            else -> error("Not a thread update: $action")
+        }
+        return request(
+            "$path/metadata",
+            JSONObject().put("expected_version", row.metadataVersion).put("patch", patch),
+            method = "PATCH",
+        ).thread()
+    }
+
+    suspend fun acknowledgeRead(receipt: HistoryReadReceipt) {
+        val item = JSONObject().put("thread_id", receipt.id)
+            .put("read_state_version", receipt.readVersion)
+            .put("completion_version", receipt.completionVersion)
+        request("/api/threads/read", JSONObject().put("threads", JSONArray().put(item)))
+    }
+
+    suspend fun latestHistoryTitle(row: HistoryThread): HistoryThread {
+        val latest = request(threadPath(row.thread.id)).getJSONObject("thread")
+        return row.copy(thread = latest.thread(), metadataVersion = latest.getInt("metadata_version"))
+    }
+
+    suspend fun deletionPreview(id: String): DeletionPreview {
+        val preview = request("${threadPath(id)}/deletion")
+        return DeletionPreview(
+            version = preview.getInt("expected_version"),
+            workersDigest = if (preview.getString("role") == "coordinator") preview.getString("workers_digest") else null,
+            workers = preview.getInt("worker_count"),
+            schedules = preview.getInt("schedule_count"),
+            active = preview.getInt("active_count"),
+        )
+    }
+
+    suspend fun deleteThread(id: String, preview: DeletionPreview): List<String> {
+        val path = buildString {
+            append(threadPath(id)).append("?expected_version=").append(preview.version)
+            preview.workersDigest?.let { append("&delete_workers=true&workers_digest=").append(Uri.encode(it)) }
+            if (preview.active > 0) append("&stop_active=true")
+        }
+        val ids = JSONArray(response(path, null, "DELETE"))
+        return List(ids.length()) { ids.getString(it) }
     }
 
     suspend fun version(): String = request("/api/status").getString("version")
@@ -274,7 +361,9 @@ internal class ChatApi(address: Uri) {
                     ChatMessage("failure:${failure.getString("id")}", ChatRole.Failure, ChatContent.Text(failure.getString("message")))
                 }
             }
-        return ChatTranscript(messages.distinctBy { it.key }, page.optionalString("next_cursor"))
+        return ChatTranscript(
+            messages.distinctBy { it.key }, page.optionalString("next_cursor"), page.optLong("completion_version"),
+        )
     }
 
     suspend fun submit(id: String, text: String): String =
@@ -391,15 +480,33 @@ internal class ChatApi(address: Uri) {
             outcome == "unknown" -> HistoryStatus.Unknown
             else -> null
         }
+        val source = thread.getJSONObject("configuration").getJSONObject("agent_source").getString("kind")
         return HistoryThread(
             thread = thread.thread(),
             projectId = thread.getJSONObject("configuration").optionalString("project_id"),
             projectName = getString("project_name"),
             touchedAt = thread.optionalString("touched_at") ?: thread.getString("created_at"),
             status = status,
+            metadataVersion = thread.getInt("metadata_version"),
+            role = thread.getString("role"),
+            source = source,
+            child = !thread.isNull("parent_thread_id"),
+            memory = !thread.isNull("memory_scope"),
+            scheduled = !thread.isNull("schedule_id"),
+            appOwned = !thread.isNull("app_id"),
+            archived = thread.getBoolean("archived"),
+            inactive = activity == "inactive",
+            pending = !isNull("pending_decision"),
+            autoFollowup = thread.optBoolean("auto_followup"),
             pinned = thread.optBoolean("pinned"),
             starred = thread.optBoolean("starred"),
             unread = thread.optBoolean("unread"),
+            readReceipt = if (thread.optBoolean("unread") && thread.getString("role") != "worker") {
+                HistoryReadReceipt(
+                    thread.getString("thread_id"), thread.getLong("read_state_version"),
+                    thread.optJSONObject("completion")?.getLong("version") ?: 0L,
+                )
+            } else null,
             gitBranch = optionalString("git_branch"),
             gitDetached = optBoolean("git_detached"),
             links = optJSONArray("url_links").objects().mapNotNull { it.historyLink() },
