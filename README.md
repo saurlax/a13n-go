@@ -18,8 +18,8 @@ workspace list, settings, or the current Web UI page.
    You can also paste a Harness UI HTTPS sign-in link.
    See the [Harness UI server guide](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/running-webui.md)
    for HTTPS setup. The rest of these steps apply to the local workspace.
-3. Stay online while the app downloads and installs
-   Harness UI and its dependencies. If installation fails, tap **Retry**.
+3. Wait for the app to unpack the local workspace from the APK. Local setup
+   can run offline.
 4. Tap **Open Harness setup**. In **Set up Harness**, choose **API Key**,
    select your provider and model, and finish setup. Double-tap the title
    area in the top row to return to native chat.
@@ -86,7 +86,7 @@ workspace files, and installed packages.
 
 ## Development
 
-On macOS, install JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0,
+On macOS, install [uv](https://docs.astral.sh/uv/), JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0,
 Platform Tools, and NDK `28.2.13676358`. Set `JAVA_HOME` and `ANDROID_HOME`,
 add `adb` to your PATH, and connect a device with USB or wireless debugging
 enabled. Set `ANDROID_NDK_HOME` if the NDK is installed outside the SDK.
@@ -104,7 +104,9 @@ runtime downloads and build [tawcroot](https://github.com/wmww/tawc/tree/a49a407
 from pinned source. [LocalRuntime](app/src/main/java/com/saurlax/a13ngo/LocalRuntime.kt)
 unpacks Debian into private app storage and uses tawcroot to bind the persistent
 home at `/root`.
-The [launcher](app/src/main/assets/start.py) installs Harness UI on the device
-and starts the server with a fresh key on each launch.
+Gradle also packages Harness UI and its pinned Linux ARM64 Python dependencies
+using [prepare-hui.sh](scripts/prepare-hui.sh). The
+[launcher](app/src/main/assets/start.py) starts the bundled server with a
+fresh key on each launch.
 
 See the [a13n-go plugin specification](spec/README.md) for native modules and permissions.

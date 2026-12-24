@@ -15,7 +15,6 @@ class LocalRuntime(private val context: Activity) {
     enum class Stage(val label: Int, val progress: Int) {
         PREPARING(R.string.starting, 8),
         CHECKING(R.string.checking, 24),
-        DOWNLOADING(R.string.downloading, 36),
         INSTALLING(R.string.installing, 48),
         LAUNCHING(R.string.launching, 64),
         CONNECTING(R.string.connecting, 82),
@@ -40,16 +39,20 @@ class LocalRuntime(private val context: Activity) {
         process?.outputStream?.close()
     }
 
-    private fun prepare() {
-        val id = context.assets.open("runtime-id").bufferedReader().use { it.readText().trim() }
+    private fun prepare(progress: (Stage) -> Unit) {
+        val id = listOf("runtime-id", "hui-id").joinToString("\n") { asset ->
+            context.assets.open(asset).bufferedReader().use { it.readText().trim() }
+        }
         val marker = File(root, ".runtime-id")
         if (!marker.exists() || marker.readText() != id) {
+            progress(Stage.INSTALLING)
             // Debian contains absolute symlinks. Never follow them during cleanup.
             if (root.exists()) Files.walk(root.toPath()).use { paths ->
                 paths.sorted(Comparator.reverseOrder()).forEach { Files.delete(it) }
             }
             if (!root.mkdirs()) throw IOException("Cannot create runtime")
-            for (asset in listOf("rootfs.tar", "python.tar")) {
+            // Android's asset packager expands .gz inputs and drops their suffix.
+            for (asset in listOf("rootfs.tar", "python.tar", "hui.tar")) {
                 val log = File(context.cacheDir, "tar.log")
                 val tar = ProcessBuilder("/system/bin/tar", "-xo", "--exclude=usr/bin/perl5.40.1", "-C", root.path)
                     .redirectErrorStream(true).redirectOutput(log).start()
@@ -85,8 +88,8 @@ class LocalRuntime(private val context: Activity) {
     }
 
     fun run(progress: (Stage) -> Unit, ready: (String) -> Unit) {
-        prepare()
         progress(Stage.CHECKING)
+        prepare(progress)
         if (stopped) return
         val dev = Files.createTempDirectory(context.cacheDir.toPath(), "tawcroot-dev-").toFile()
         try {
@@ -171,9 +174,6 @@ class LocalRuntime(private val context: Activity) {
                         progress(Stage.OPENING)
                         ready("$origin/#api_key=$key")
                     } else when {
-                        safe.startsWith("Resolved ") || safe.startsWith("Downloading ") ->
-                            progress(Stage.DOWNLOADING)
-                        safe.startsWith("Prepared ") -> progress(Stage.INSTALLING)
                         safe.startsWith("Starting Harness UI") -> progress(Stage.LAUNCHING)
                     }
                 }
