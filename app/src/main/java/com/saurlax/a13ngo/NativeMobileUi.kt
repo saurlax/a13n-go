@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo
 
+import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +44,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
     val session = remember(api) { NativeMobileSession(api) }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("live_mobile", Context.MODE_PRIVATE) }
     val locale = LocalConfiguration.current.locales[0]
     val language = when {
         locale.language == "zh" && locale.country in setOf("", "CN", "SG") -> "zh-CN"
@@ -49,13 +53,13 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
         else -> locale.language
     }
     var models by remember(api) { mutableStateOf<List<MobileModel>?>(null) }
-    var selectedId by remember(api) { mutableStateOf<String?>(null) }
+    var preferredModelId by remember(preferences) { mutableStateOf(preferences.getString("model_id", null)) }
     var playback by remember { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
     var loading by remember(api) { mutableStateOf(true) }
     var refresh by remember(api) { mutableIntStateOf(0) }
     var issue by remember(api) { mutableStateOf<ChatIssue?>(null) }
-    val selected = models?.firstOrNull { it.id == selectedId }
+    val selected = models?.firstOrNull { it.id == preferredModelId } ?: models?.firstOrNull()
     val idle = session.phase == MobilePhase.Idle
     val canEdit = idle && !loading
 
@@ -64,9 +68,7 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
         issue = null
         try {
             chatRequest({ issue = it }) {
-                val available = api.mobileModels()
-                models = available
-                if (available.none { it.id == selectedId }) selectedId = available.firstOrNull()?.id
+                models = api.mobileModels()
             }
         } finally {
             loading = false
@@ -105,7 +107,8 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
                             DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
                                 models.orEmpty().forEach { model ->
                                     DropdownMenuItem(text = { Text(model.name) }, onClick = {
-                                        selectedId = model.id
+                                        preferredModelId = model.id
+                                        preferences.edit().putString("model_id", model.id).apply()
                                         modelMenu = false
                                     })
                                 }

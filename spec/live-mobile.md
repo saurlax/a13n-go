@@ -37,6 +37,8 @@ replies and questions unless the user requests a different language.
 Playback defaults to false. The plugin requests text output when supported
 and otherwise uses available transcripts. With playback enabled, the
 provider must support audio output. The model picker exposes this setting.
+The native page remembers the selected model and falls back to the first
+available model when the saved model is unavailable.
 
 A native prompt confirms microphone use, cross-app control and screen
 sharing. If accessibility is disabled, Go opens Android settings and resumes
