@@ -92,7 +92,11 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
                 Image(painterResource(R.drawable.a13n_logo), contentDescription = null, modifier = Modifier.size(72.dp))
             }
             Text(
-                stringResource(if (idle) R.string.chat_live_mobile else session.phase.label),
+                stringResource(when {
+                    idle -> R.string.chat_live_mobile
+                    session.phase == MobilePhase.Live && session.paused -> R.string.mobile_paused
+                    else -> session.phase.label
+                }),
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
             )
@@ -152,6 +156,13 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
                 ChatIssueText(it)
                 if (models == null) TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.retry)) }
             }
+            if (session.phase == MobilePhase.Live) {
+                val paused = session.paused
+                OutlinedButton(onClick = { session.setControlPaused(!paused) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (paused) R.string.mobile_resume else R.string.mobile_pause))
+                }
+            }
+            if (session.reply.isNotBlank()) Text(session.reply)
             session.issue?.let { ChatIssueText(ChatIssue(it)) }
         }
     }

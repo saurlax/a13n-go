@@ -6,6 +6,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.saurlax.a13ngo.mobile.VoiceService
+import com.saurlax.a13ngo.mobile.VoiceSession
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -25,10 +27,19 @@ internal enum class MobilePhase(@param:StringRes val label: Int) {
 internal class NativeMobileSession(private val api: ChatApi) {
     var phase by mutableStateOf(MobilePhase.Idle)
         private set
+    var reply by mutableStateOf("")
+        private set
     var issue by mutableStateOf<Int?>(null)
         private set
     private val main = Handler(Looper.getMainLooper())
     private var socket: WebSocket? = null
+    private var voice: VoiceSession? = null
+    var paused by mutableStateOf(false)
+        private set
+
+    fun setControlPaused(value: Boolean) {
+        voice?.setPaused?.invoke(value)
+    }
 
     fun start(model: String, playback: Boolean, language: String) {
         if (socket != null) return
@@ -45,15 +56,23 @@ internal class NativeMobileSession(private val api: ChatApi) {
 
             override fun onMessage(webSocket: WebSocket, text: String) = dispatch(webSocket) {
                 if (phase == MobilePhase.Closing) return@dispatch
-                val type = try {
-                    JSONObject(text).optString("type")
+                val message = try {
+                    JSONObject(text)
                 } catch (_: JSONException) {
                     finish(R.string.chat_response_invalid)
                     return@dispatch
                 }
-                when (type) {
-                    "connecting" -> phase = MobilePhase.Connecting
-                    "mic" -> phase = MobilePhase.Live
+                when (message.optString("type")) {
+                    "connecting" -> {
+                        // The local server sends this only after Android authorizes this session.
+                        voice = VoiceService.pending
+                        phase = MobilePhase.Connecting
+                    }
+                    "mic" -> {
+                        paused = message.optBoolean("paused")
+                        phase = MobilePhase.Live
+                    }
+                    "assistant" -> reply = message.optString("text")
                     "voice_unavailable" -> issue = R.string.live_voice_unavailable
                     "error" -> issue = R.string.live_provider_error
                 }
@@ -89,6 +108,8 @@ internal class NativeMobileSession(private val api: ChatApi) {
             return
         }
         phase = MobilePhase.Closing
+        // Release local capture even if the server never processes the stop request.
+        voice?.stop()
         main.postDelayed({ if (socket === active) finish(null) }, 5000L)
     }
 
@@ -104,6 +125,10 @@ internal class NativeMobileSession(private val api: ChatApi) {
         val active = socket
         socket = null
         phase = MobilePhase.Idle
+        voice?.stop()
+        voice = null
+        paused = false
+        reply = ""
         issue = error
         active?.cancel()
     }

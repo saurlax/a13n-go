@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.mobile
 
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.app.AlertDialog
@@ -11,26 +12,29 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.saurlax.a13ngo.MainActivity
 import com.saurlax.a13ngo.R
 import org.json.JSONObject
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 
 private typealias Reply = CompletableFuture<JSONObject>
 private fun Reply.fail(reason: String) = complete(JSONObject().put("error", reason))
 private fun Reply.accept(accepted: Boolean) = complete(JSONObject().put("accepted", accepted))
+private const val CHAT_PERMISSION = 20
 private const val UI_OBSERVATION_DELAY_MS = 150L
 
 internal fun openMobileAccessibilitySettings(context: Context, launch: (Intent) -> Unit = context::startActivity): Boolean {
@@ -50,7 +54,7 @@ internal fun openMobileAccessibilitySettings(context: Context, launch: (Intent) 
     return false
 }
 
-// All state transitions, including approval callbacks, run on the main thread.
+// All state transitions run on the main thread.
 class MobileModule(private val activity: Activity) {
     internal val voice = VoiceController(activity, ::beginLive) { run ->
         if (audio?.run == run) close()
@@ -66,22 +70,15 @@ class MobileModule(private val activity: Activity) {
         service = host
         host.session = this
         activity.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
-        mode = R.string.mobile_control
         audio = session
         session.onReply = { text ->
-            if (active() && !paused && pending == null) bar?.reply(mode, text)
+            if (active() && !paused && !activity.hasWindowFocus()) activity.showLiveReply(text)
         }
+        session.setPaused = { if (it) pause() else resume() }
+        session.update?.invoke()
         try {
-            bar = MobileCapsule(activity, host, ::pause, session::stop)
-            if (!host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
-                session.stop()
-                return
-            }
-            checkNotNull(bar).switchApp(activity.getString(R.string.mobile_name), mode)
-            checkNotNull(bar).show(mode, summary = activity.getString(R.string.voice_listening))
+            if (!host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) session.stop()
         } catch (_: SecurityException) {
-            session.stop()
-        } catch (_: WindowManager.BadTokenException) {
             session.stop()
         }
     }
@@ -98,7 +95,7 @@ class MobileModule(private val activity: Activity) {
     private var observedFrame: GestureFrame? = null
     private var owner: String? = null
     private var pkg = ""
-    private var mode = R.string.mobile_control
+    private var chatId: String? = null
     private var paused = false
     private var audio: VoiceSession? = null
     private var waiting: (() -> Unit)? = null
@@ -106,7 +103,7 @@ class MobileModule(private val activity: Activity) {
     private var service: MobileService? = null
     private var dialog: AlertDialog? = null
     private var pending: Reply? = null
-    private var bar: MobileCapsule? = null
+    private var afterPermission: (() -> Unit)? = null
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = close()
     }
@@ -114,7 +111,7 @@ class MobileModule(private val activity: Activity) {
     private fun unlocked() = activity.getSystemService(PowerManager::class.java).isInteractive &&
         !activity.getSystemService(KeyguardManager::class.java).isDeviceLocked
 
-    private fun active() = unlocked() && bar != null &&
+    private fun active() = unlocked() && (audio != null || chatId != null) &&
         service != null && service === MobileService.current
 
     fun handle(request: JSONObject, result: Reply) {
@@ -204,8 +201,7 @@ class MobileModule(private val activity: Activity) {
         if (method == "home" && audio != null) {
             val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             val target = activity.packageManager.resolveActivity(home, 0)?.activityInfo?.packageName
-            val label = activity.getString(R.string.mobile_home)
-            navigate(host, target, label, result) {
+            navigate(host, target, result) {
                 host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             }
             return
@@ -214,7 +210,6 @@ class MobileModule(private val activity: Activity) {
             nodes.clear()
             host.startActivity(Intent(host, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             pkg = activity.packageName
-            checkNotNull(bar).switchApp(activity.getString(R.string.app_name), mode)
             if (audio != null) {
                 pending = result
                 observeAfterInput(host, result)
@@ -235,12 +230,9 @@ class MobileModule(private val activity: Activity) {
                 dispatchTaps(host, previous, args, result)
                 return
             }
-            val capsule = checkNotNull(bar)
-            capsule.expectTouches(if (args.optString("kind") == "double_tap") 2 else 1)
-            MobileGesture(host, capsule, previous, {
+            MobileGesture(host, previous, {
                 active() && !paused && pending === result && !result.isDone && previous == gestureFrame(host)
             }) { error ->
-                capsule.expectTouches(0)
                 if (pending === result && !paused) {
                     if (error != null) {
                         completeObserved(host, result, JSONObject().put("error", error))
@@ -258,7 +250,6 @@ class MobileModule(private val activity: Activity) {
             // MediaProjection can see a frame even when accessibility has no active root.
             if (foreground != pkg) followLiveWindow(foreground)
             pending = result
-            checkNotNull(bar).show(mode, summary = activity.getString(R.string.mobile_read))
             val before = gestureFrame(host)
             val size = before.imageSize
             screen.capture(size, activity.resources.displayMetrics.densityDpi) { jpeg ->
@@ -304,22 +295,15 @@ class MobileModule(private val activity: Activity) {
             }
             if (live != null) followLiveWindow(foreground)
             else {
-                val info = launcher(foreground)
-                if (info == null) {
+                if (launcher(foreground) == null) {
                     result.fail("No external launcher for the foreground app")
                     return
                 }
                 pkg = foreground
-                checkNotNull(bar).switchApp(info.loadLabel(activity.packageManager), mode)
             }
         }
         if (method == "snapshot") {
-            checkNotNull(bar).show(mode, summary = activity.getString(R.string.mobile_read))
             result.complete(nodes.snapshot(root, pkg, if (live != null) gestureFrame(host, root).bounds else null))
-            return
-        }
-        if (mode == R.string.mobile_guide) {
-            result.fail("Guide is read-only. Describe the steps to the user.")
             return
         }
         if (args.has("continuation") && args.has("node")) nodes.snapshot(root, pkg)
@@ -348,42 +332,29 @@ class MobileModule(private val activity: Activity) {
     private fun dispatchNode(
         host: MobileService, root: AccessibilityNodeInfo, method: String, args: JSONObject, result: Reply,
     ) {
-        val live = audio
-        val window = root.windowId
-        val input = if (method == "back") {
+        val current = if (active() && !paused && !result.isDone) host.rootInActiveWindow else null
+        if (current == null || current.packageName != pkg || current.windowId != root.windowId) {
+            pending = null
             nodes.clear()
-            Input(activity.getString(R.string.mobile_back), null, false) { host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
-        } else nodes.prepare(activity, root, method, args)
-        if (input == null) {
-            val response = JSONObject().put("error", if (live != null) "Stale, missing or ambiguous target or unsupported action"
-                else "Stale node or unsupported action")
-            if (live != null) completeObserved(host, result, response)
-            else result.complete(response)
+            result.fail("Window changed before input. Inspect the screen again.")
+            return
+        }
+        val live = audio
+        val accepted = if (method == "back") {
+            nodes.clear()
+            host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        } else nodes.perform(current, method, args)
+        if (live == null) {
+            if (accepted == null) result.fail("Stale node or unsupported action")
+            else result.accept(accepted)
             return
         }
         pending = result
-        fun dispatch() {
-            val current = if (active()) host.rootInActiveWindow else null
-            if (!paused && pending === result && !result.isDone && current?.packageName == pkg &&
-                current.windowId == window) {
-                val accepted = input.perform()
-                val summary = when {
-                    !accepted -> null
-                    method == "type" -> activity.getString(R.string.mobile_typing)
-                    else -> input.description
-                }
-                checkNotNull(bar).show(mode, summary = summary)
-                if (live != null) {
-                    if (accepted) observeAfterInput(host, result)
-                    else completeObserved(host, result, JSONObject().put("accepted", false))
-                } else {
-                    pending = null
-                    result.accept(accepted)
-                }
-            } else close()
+        when (accepted) {
+            true -> observeAfterInput(host, result)
+            false -> completeObserved(host, result, JSONObject().put("accepted", false))
+            null -> completeObserved(host, result, JSONObject().put("error", "Stale, missing or ambiguous target or unsupported action"))
         }
-        if (live == null && input.confirm) checkNotNull(bar).show(mode, input, approve = ::dispatch)
-        else dispatch()
     }
 
     private fun dispatchTaps(host: MobileService, initial: GestureFrame, args: JSONObject, result: Reply) {
@@ -394,7 +365,6 @@ class MobileModule(private val activity: Activity) {
             result.fail("Invalid tap sequence or missing window")
             return
         }
-        val capsule = checkNotNull(bar)
         var firstStart = 0L
         fun current() = pending === result && !paused && !result.isDone && active() && initial == gestureFrame(host)
         fun stopTaps(error: String = "Tap sequence interrupted. Inspect the screen before continuing.") {
@@ -408,9 +378,7 @@ class MobileModule(private val activity: Activity) {
             val point = points.optJSONObject(completedTaps) ?: return stopTaps()
             val start = SystemClock.uptimeMillis()
             if (completedTaps == 0) firstStart = start
-            capsule.expectTouches(1)
-            MobileGesture(host, capsule, initial, ::current) { error ->
-                capsule.expectTouches(0)
+            MobileGesture(host, initial, ::current) { error ->
                 if (pending !== result || paused || result.isDone) return@MobileGesture
                 if (!active()) return@MobileGesture close()
                 if (error != null) return@MobileGesture stopTaps(error)
@@ -458,14 +426,15 @@ class MobileModule(private val activity: Activity) {
     private fun followLiveWindow(foreground: String?) {
         nodes.clear()
         pkg = foreground.orEmpty()
-        val label = if (foreground == null) activity.getString(R.string.mobile_name)
-        else try {
-            val manager = activity.packageManager
-            manager.getApplicationLabel(manager.getApplicationInfo(foreground, 0))
-        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-            foreground
+    }
+
+    internal fun controlChat(command: String?) {
+        val id = chatId ?: return
+        when (command) {
+            "pause-$id" -> pause()
+            "resume-$id" -> resume()
+            "end-$id" -> close()
         }
-        checkNotNull(bar).switchApp(label, mode)
     }
 
     private fun pause() {
@@ -482,14 +451,14 @@ class MobileModule(private val activity: Activity) {
                 .put("accepted_count", completedTaps)
             waiting = { reply.complete(interrupted) }
         }
-        checkNotNull(bar).show(R.string.mobile_paused, resume = ::resume)
+        chatId?.let { activity.showChatControls(it, paused) }
     }
 
     private fun resume() {
         if (!paused || !active() || pending?.isDone == true) return
         paused = false
         audio?.resumeInput()
-        checkNotNull(bar).show(mode)
+        chatId?.let { activity.showChatControls(it, paused) }
         val next = waiting
         waiting = null
         pending = null
@@ -505,29 +474,23 @@ class MobileModule(private val activity: Activity) {
 
     private fun launch(host: MobileService, info: ActivityInfo, result: Reply) {
         val target = info.packageName
-        val label = info.loadLabel(activity.packageManager)
         val intent = Intent.makeMainActivity(ComponentName(target, info.name))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        navigate(host, target, label, result) {
+        navigate(host, target, result) {
             host.startActivity(intent)
             true
         }
     }
 
     private fun navigate(
-        host: MobileService, target: String?, label: CharSequence, result: Reply, start: () -> Boolean,
+        host: MobileService, target: String?, result: Reply, start: () -> Boolean,
     ) {
         val firstLaunch = pending === result
         nodes.clear()
         pending = result
-        val capsule = checkNotNull(bar)
         fun failed(reason: String) {
             pending = null
-            if (audio == null) {
-                pkg = ""
-                capsule.switchApp(activity.getString(R.string.mobile_name), mode)
-            }
-            capsule.show(mode, summary = activity.getString(R.string.mobile_open_failed, label))
+            if (audio == null) pkg = ""
             if (audio != null) completeObserved(host, result, JSONObject().put("error", reason))
             else result.fail(reason)
             if (audio == null && firstLaunch) close()
@@ -546,7 +509,6 @@ class MobileModule(private val activity: Activity) {
         }
 
         // Android may silently ignore a background launch. Never resend the intent.
-        capsule.show(mode, summary = activity.getString(R.string.mobile_opening, label))
         val deadline = SystemClock.uptimeMillis() + 4000
         fun verify() {
             if (pending !== result || paused || result.isDone) return
@@ -559,9 +521,7 @@ class MobileModule(private val activity: Activity) {
                 target != null && foreground == target -> {
                     pending = null
                     pkg = target
-                    capsule.switchApp(label, mode)
-                    val response = JSONObject().put("accepted", true).put("package", target).put("mode",
-                        if (mode == R.string.mobile_control) "control" else "guide")
+                    val response = JSONObject().put("accepted", true).put("package", target).put("mode", "control")
                     if (audio != null) completeObserved(host, result, response)
                     else result.complete(response)
                 }
@@ -583,7 +543,7 @@ class MobileModule(private val activity: Activity) {
         dialog?.dismiss()
         val host = MobileService.current
         if (host == null) {
-            dialog = AlertDialog.Builder(activity).setTitle(R.string.mobile_name)
+            dialog = AlertDialog.Builder(activity).setTitle(R.string.mobile_chat)
                 .setMessage(R.string.mobile_access)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.live_open_accessibility) { _, _ ->
@@ -593,6 +553,10 @@ class MobileModule(private val activity: Activity) {
                 }
                 .show()
             result.fail(activity.getString(R.string.mobile_access))
+            return
+        }
+        if (host.session != null) {
+            result.fail("Another mobile session is active")
             return
         }
         val info = launcher(target)
@@ -605,40 +569,49 @@ class MobileModule(private val activity: Activity) {
         service = host
         host.session = this
         activity.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
-        dialog = AlertDialog.Builder(activity).setTitle(R.string.mobile_name)
+        dialog = AlertDialog.Builder(activity).setTitle(R.string.mobile_chat)
             .setMessage(activity.getString(R.string.mobile_share, info.loadLabel(activity.packageManager), target))
             .setNegativeButton(android.R.string.cancel) { _, _ -> close() }
             .setOnCancelListener { close() }
-            .setNeutralButton(R.string.mobile_guide, null)
-            .setPositiveButton(R.string.mobile_control, null)
+            .setPositiveButton(R.string.mobile_allow, null)
             .create()
         val prompt = checkNotNull(dialog)
         prompt.show()
-        fun grant(selection: Int) {
+        fun grant() {
             if (result.isDone || pending !== result || !unlocked() || host !== MobileService.current ||
-                !prompt.window!!.decorView.hasWindowFocus()) {
+                activity.isFinishing || activity.isDestroyed) {
                 close()
                 return
             }
-            mode = selection
-            prompt.dismiss()
-            try {
-                bar = MobileCapsule(activity, host, ::pause, ::close)
-                launch(host, info, result)
-            } catch (_: SecurityException) {
+            if (!activity.ensureMobileChannel()) {
+                result.fail(activity.getString(R.string.mobile_need_notifications))
                 close()
-            } catch (_: WindowManager.BadTokenException) {
-                close()
+                return
             }
+            val id = UUID.randomUUID().toString()
+            chatId = id
+            activity.showChatControls(id, paused)
+            launch(host, info, result)
         }
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).apply {
             filterTouchesWhenObscured = true
-            setOnClickListener { grant(R.string.mobile_control) }
+            setOnClickListener {
+                if (!prompt.window!!.decorView.hasWindowFocus()) return@setOnClickListener close()
+                prompt.dismiss()
+                if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED) {
+                    afterPermission = ::grant
+                    activity.requestPermissions(arrayOf(POST_NOTIFICATIONS), CHAT_PERMISSION)
+                } else grant()
+            }
         }
-        prompt.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
-            filterTouchesWhenObscured = true
-            setOnClickListener { grant(R.string.mobile_guide) }
-        }
+    }
+
+    internal fun onPermission(code: Int) {
+        if (code == CHAT_PERMISSION) {
+            val grant = afterPermission
+            afterPermission = null
+            grant?.invoke()
+        } else voice.onPermission(code)
     }
 
     fun cancel(result: Reply) {
@@ -655,12 +628,14 @@ class MobileModule(private val activity: Activity) {
         pkg = ""
         val session = audio
         audio?.onReply = null
+        audio?.setPaused = null
         audio = null
         paused = false
         waiting = null
         nodes.clear()
-        bar?.dismiss()
-        bar = null
+        afterPermission = null
+        if (chatId != null) activity.cancelChatControls()
+        chatId = null
         service?.session = null
         service = null
         session?.stop()

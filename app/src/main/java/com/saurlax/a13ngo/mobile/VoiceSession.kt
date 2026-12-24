@@ -13,6 +13,7 @@ import java.util.UUID
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import org.json.JSONObject
 
 internal class VoiceSession(
     val run: String, private val peer: LocalSocket, private val inputRate: Int,
@@ -25,6 +26,13 @@ internal class VoiceSession(
     @Volatile private var mic = Mic.LISTENING
     private var beforePause = Mic.LISTENING
     val muted get() = mic != Mic.LISTENING
+    val paused get() = mic == Mic.PAUSED
+    enum class Work { IDLE, THINKING, ACTING }
+    var work = Work.IDLE
+        private set
+    var toolFailed = false
+        private set
+    var setPaused: ((Boolean) -> Unit)? = null
     var update: (() -> Unit)? = null
     var onStop: (() -> Unit)? = null
     @Volatile private var player: AudioTrack? = null
@@ -34,6 +42,17 @@ internal class VoiceSession(
         private set
     var screen: ScreenCapture? = null
     var onReply: ((String) -> Unit)? = null
+
+    private fun progress(next: Work, failed: Boolean?, reply: String) {
+        if (closed || paused) return
+        val warning = failed ?: (next != Work.ACTING && toolFailed)
+        if (next != work || warning != toolFailed) {
+            work = next
+            toolFailed = warning
+            update?.invoke()
+        }
+        if (reply.isNotBlank()) onReply?.invoke(reply)
+    }
 
     private fun setInput(state: Mic) {
         if (closed || mic == state) return
@@ -46,6 +65,7 @@ internal class VoiceSession(
     }
 
     fun pauseInput() {
+        work = Work.IDLE
         beforePause = mic
         setInput(Mic.PAUSED)
     }
@@ -109,10 +129,13 @@ internal class VoiceSession(
                     }
                     continue
                 }
-                require(size in 1..640)
+                require(size in 1..buffer.size)
                 source.readFully(buffer, 0, size)
-                val reply = buffer.decodeToString(0, size)
-                main.post { if (!closed) onReply?.invoke(reply) }
+                val event = JSONObject(buffer.decodeToString(0, size))
+                val next = Work.valueOf(event.getString("state").uppercase())
+                val failed = if (event.has("failed")) event.getBoolean("failed") else null
+                val reply = event.optString("reply")
+                main.post { progress(next, failed, reply) }
             }
         }
     }
@@ -167,7 +190,6 @@ internal class VoiceSession(
     @SuppressLint("MissingPermission") // VoiceController checks RECORD_AUDIO before starting the service.
     private fun start() {
         recording = true
-        update?.invoke()
         worker("Live microphone") {
             val recorder = AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                 .setAudioFormat(format(inputRate, AudioFormat.CHANNEL_IN_MONO))

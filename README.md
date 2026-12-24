@@ -35,8 +35,7 @@ the page opens. Add a realtime model in HUI settings if the list is empty.
 Tap **Start Live Mobile**. If prompted, enable **a13n Go** in Android
 accessibility settings, return to Go, and tap **Start Live Mobile** again.
 Confirm cross-app control and allow microphone access, notifications and
-screen sharing. Go returns to
-Home and shows a listening capsule. Try “Open Clock and switch to Stopwatch.”
+screen sharing. Go returns to Home and posts a Live Mobile notification. Try “Open Clock and switch to Stopwatch.”
 
 The microphone stays active across apps. The selected model can read
 visible controls and request individual screenshots for visual details.
@@ -50,26 +49,26 @@ screenshot. Available system actions depend on your device and Android version.
 
 Go does not record video or upload frames on a timer. Screenshots can
 include notifications and private information. Stop before opening
-sensitive content. The capsule shows tool activity and a short reply.
+sensitive content.
 
-Expand the capsule and tap the red square to stop. You can also stop from
-the notification or **Mobile** page. Locking the screen ends the session.
-Go sets no fixed session duration. Providers may limit or charge for usage.
+Use the notification or the native **Mobile** page to pause, resume or end
+sharing. Android may show the a13n icon beside its screen sharing indicator.
+Tap it or open the notification shade for controls. Pause before taking over
+manually. Touching another app leaves control active. Locking the screen
+ends sharing. Providers may limit session duration or charge for usage.
 
-Live Mobile runs taps and text entry directly after session consent.
-The model is instructed to ask before sensitive actions or when your intent
-is unclear. This depends on model behavior. Answer by voice. With spoken
-replies off, read the question in the capsule.
+While Go is in the background, each completed Live reply replaces the last
+public reply notification and expires after ten seconds. Reply text can appear
+in shared screens, on the lock screen and in notification history. To disable
+these alerts, turn off **Live Mobile replies** in Android notification settings.
+The latest reply is also available on the **Mobile** page during the session.
 
-In ordinary owner chats, choose Control or read-only Guide at the first
-app launch. Ordinary Control still requires capsule approval for sensitive
-or unfamiliar controls. Expand and tap the check mark to approve.
-
-Both grants apply across apps for the current run.
-Touch the app or tap pause to take over. Tap play to resume.
-Long labels scroll automatically. Tap the text to expand both lines and tap
-again to collapse. Drag the capsule from the top center to dock it along
-either side, in a corner or at the bottom center.
+In ordinary owner chats, Go requests cross-app access on the first app launch
+of each run. Use the notification to pause, resume or end that access.
+Both ordinary chat and Live Mobile require control notifications to be enabled.
+Once granted, access applies across apps. Go can send, delete or pay without
+another prompt. The model is instructed to confirm sensitive actions in
+conversation. Go does not enforce that confirmation.
 
 ## Running locally
 

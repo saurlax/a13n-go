@@ -120,7 +120,7 @@ async def mobile_batch(
     Use normalized coordinates for every gesture: (0,0) top left, (500,500) center, (1000,1000) bottom right.
     Tap, double_tap and long_press use x,y.
     For swipe and drag add end_x,end_y. For zoom give the two farthest finger positions.
-    Consecutive coordinate taps use tap_interval_ms between starts (default 10 ms). Avoid the capsule.
+    Consecutive coordinate taps use tap_interval_ms between starts (default 10 ms).
     """
     started = monotonic()
     run = ctx.deps.run_id
@@ -197,7 +197,9 @@ class MobilePlugin(AbstractHarnessPlugin):
             workflow = (
                 "Use mobile tools only when asked to operate this Android phone. "
                 "Start with mobile_open_app. Use return_to_go when finished unless asked to stay. "
-                "Guide is read-only. In Control, ordinary navigation and typing are automatic."
+                "Actions execute directly. Never type secrets. Before sending, publishing, paying, deleting, "
+                "sharing private data or changing security settings, ask the user to confirm the exact action "
+                "and target in conversation. Wait for their answer. Ask again only if the scope changes."
             )
         return (Capability(
             id="a13n_go_live_mobile",
