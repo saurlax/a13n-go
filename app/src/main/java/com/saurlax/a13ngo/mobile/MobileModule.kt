@@ -264,8 +264,12 @@ class MobileModule(private val activity: Activity) {
             screen.capture(size, activity.resources.displayMetrics.densityDpi) { jpeg ->
                 if (pending !== result || paused) return@capture
                 pending = null
-                if (jpeg == null || !active() || audio !== live) {
+                if (!active() || audio !== live) {
                     result.fail("Screen unavailable")
+                    return@capture
+                }
+                if (jpeg == null) {
+                    result.fail("No screenshot. Use visible controls. If this persists, stop other screen recorders and restart Live Mobile.")
                     return@capture
                 }
                 val current = gestureFrame(host)

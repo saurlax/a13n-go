@@ -65,7 +65,10 @@ Only the dedicated voice session receives images. Each executed `mobile_batch`
 requests one JPEG after the last action or an early stop. The model can also
 request one JPEG with `mobile_screenshot`. Android attaches
 an ImageReader to the session's virtual display for that request and detaches
-it after capture. The longest side is at most 1280 pixels. Screen capture works without an accessibility root.
+it after capture. If no frame arrives within 750 ms, Android detaches
+the reader and reports the missing screenshot. Available controls remain
+usable. If images are required and failures persist, stop other recorders
+and restart Live Mobile to grant a fresh projection. The longest side is at most 1280 pixels. Screen capture works without an accessibility root.
 The host returns up to 1 MiB of JPEG data and reports the foreground package
 as unknown when it is unavailable or changes during capture. A paused or ended grant cannot deliver a pending image.
 No video file or periodic upload is created. Images can include other
@@ -215,7 +218,11 @@ Home and in Go. A missing accessibility tree must not block screenshots.
 Decline screen sharing and check that no microphone service or capsule
 remains. Start again and grant sharing. Verify Home and the listening
 capsule appear before giving an instruction. Verify no capture surface is
-active while idle. Inject synthesized speech asking for a visual detail
+active while idle. Check a batch ending with Home during a transition.
+Use the emulator console recorder for separate clips. On Android 17,
+stopping a concurrent scrcpy recording can interrupt the Live projection.
+In that case verify that the batch reports a capture error without repeating
+inputs and that a fresh Live session restores screenshots. Inject synthesized speech asking for a visual detail
 in Clock. Check that the reply matches the display. Ask for a second
 image, pause and resume, then stop. Verify the projection, recorder and
 notification are released. Repeat with spoken replies enabled and compare

@@ -62,7 +62,8 @@ internal class ScreenCapture(private val projection: MediaProjection, stopped: (
                 main.post { done(encoded) }
             }
         }, main)
-        main.postDelayed(timeout, 3000)
+        // A competing recorder can leave the projection active but no longer delivering frames.
+        main.postDelayed(timeout, 750)
         try {
             val current = display
             if (current == null) {
