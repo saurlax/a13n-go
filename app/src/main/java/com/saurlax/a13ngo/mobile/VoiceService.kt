@@ -41,7 +41,9 @@ internal class VoiceController(
             peer.close()
             return
         }
+        val revocation = activity.watchMobileGrant { stop() }
         val session = VoiceSession(run, peer, input, output, ready) {
+            activity.unregisterReceiver(revocation)
             ended(run)
             current = null
             dialog?.dismiss()
@@ -115,7 +117,7 @@ internal class VoiceController(
             return
         }
         if (authorization != Authorization.Projection) return
-        if (result != Activity.RESULT_OK || data == null || MobileService.current == null ||
+        if (result != Activity.RESULT_OK || data == null || MobileService.current == null || !activity.mobileControlsEnabled() ||
             activity.isFinishing || activity.isDestroyed || VoiceService.pending != null) {
             session.stop()
             return
@@ -139,16 +141,8 @@ class VoiceService : Service() {
         internal var pending: VoiceSession? = null
     }
     private var active: VoiceSession? = null
-    private val screen = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) { active?.stop() }
-    }
 
     override fun onBind(intent: Intent?) = null
-
-    override fun onCreate() {
-        super.onCreate()
-        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF))
-    }
 
     private fun notice(session: VoiceSession): Notification {
         val status = when {
@@ -205,7 +199,7 @@ class VoiceService : Service() {
                 }
                 session.screen = ScreenCapture(projection, session::stop)
                 session.update = { getSystemService(NotificationManager::class.java).notify(NOTICE, notice(session)) }
-                if (getSystemService(KeyguardManager::class.java).isDeviceLocked ||
+                if (!mobileControlsEnabled() || getSystemService(KeyguardManager::class.java).isDeviceLocked ||
                     !getSystemService(PowerManager::class.java).isInteractive) session.stop()
                 else session.authorized()
             } catch (_: SecurityException) {
@@ -216,7 +210,6 @@ class VoiceService : Service() {
     }
 
     override fun onDestroy() {
-        unregisterReceiver(screen)
         active?.stop()
         super.onDestroy()
     }

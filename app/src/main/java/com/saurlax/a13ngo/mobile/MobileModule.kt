@@ -10,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager.PERMISSION_GRANTED
 import android.graphics.Point
@@ -62,14 +61,13 @@ class MobileModule(private val activity: Activity) {
 
     private fun beginLive(session: VoiceSession) {
         val host = MobileService.current
-        if (!unlocked() || host == null || owner != null || host.session != null) {
+        if (!unlocked() || host == null || owner != null || host.session != null || !activity.mobileControlsEnabled()) {
             session.stop()
             return
         }
         owner = session.run
         service = host
         host.session = this
-        activity.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         audio = session
         session.onReply = { text ->
             if (active() && !paused && !activity.hasWindowFocus()) activity.showLiveReply(text)
@@ -104,15 +102,20 @@ class MobileModule(private val activity: Activity) {
     private var dialog: AlertDialog? = null
     private var pending: Reply? = null
     private var afterPermission: (() -> Unit)? = null
-    private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = close()
-    }
+    private var chatRevocation: BroadcastReceiver? = null
 
     private fun unlocked() = activity.getSystemService(PowerManager::class.java).isInteractive &&
         !activity.getSystemService(KeyguardManager::class.java).isDeviceLocked
 
     private fun active() = unlocked() && (audio != null || chatId != null) &&
         service != null && service === MobileService.current
+
+    // A request or delayed input can reach the main thread before the block broadcast.
+    private fun checkGrant(): Boolean {
+        if (active() && activity.mobileControlsEnabled()) return true
+        close()
+        return false
+    }
 
     fun handle(request: JSONObject, result: Reply) {
         val run = request.optString("run")
@@ -152,7 +155,7 @@ class MobileModule(private val activity: Activity) {
             open(run, args.optString("package"), result)
             return
         }
-        if (owner != run || pending != null || !active()) {
+        if (owner != run || pending != null || !checkGrant()) {
             result.fail("No available Live Mobile grant for this run")
             return
         }
@@ -231,7 +234,7 @@ class MobileModule(private val activity: Activity) {
                 return
             }
             MobileGesture(host, previous, {
-                active() && !paused && pending === result && !result.isDone && previous == gestureFrame(host)
+                pending === result && !paused && !result.isDone && checkGrant() && previous == gestureFrame(host)
             }) { error ->
                 if (pending === result && !paused) {
                     if (error != null) {
@@ -255,7 +258,7 @@ class MobileModule(private val activity: Activity) {
             screen.capture(size, activity.resources.displayMetrics.densityDpi) { jpeg ->
                 if (pending !== result || paused) return@capture
                 pending = null
-                if (!active() || audio !== live) {
+                if (!checkGrant() || audio !== live) {
                     result.fail("Screen unavailable")
                     return@capture
                 }
@@ -314,7 +317,7 @@ class MobileModule(private val activity: Activity) {
             pending = result
             main.postDelayed({
                 if (pending !== result || paused || result.isDone) return@postDelayed
-                val current = if (active()) host.rootInActiveWindow else null
+                val current = if (checkGrant()) host.rootInActiveWindow else null
                 if (current == null || observedFrame != gestureFrame(host, current)) {
                     pending = null
                     nodes.clear()
@@ -373,7 +376,7 @@ class MobileModule(private val activity: Activity) {
         }
         fun next() {
             if (pending !== result || paused || result.isDone) return
-            if (!active()) return close()
+            if (!checkGrant()) return
             if (initial != gestureFrame(host)) return stopTaps()
             val point = points.optJSONObject(completedTaps) ?: return stopTaps()
             val start = SystemClock.uptimeMillis()
@@ -455,7 +458,7 @@ class MobileModule(private val activity: Activity) {
     }
 
     private fun resume() {
-        if (!paused || !active() || pending?.isDone == true) return
+        if (!paused || !checkGrant() || pending?.isDone == true) return
         paused = false
         audio?.resumeInput()
         chatId?.let { activity.showChatControls(it, paused) }
@@ -568,7 +571,7 @@ class MobileModule(private val activity: Activity) {
         pending = result
         service = host
         host.session = this
-        activity.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        chatRevocation = activity.watchMobileGrant(::close)
         dialog = AlertDialog.Builder(activity).setTitle(R.string.mobile_chat)
             .setMessage(activity.getString(R.string.mobile_share, info.loadLabel(activity.packageManager), target))
             .setNegativeButton(android.R.string.cancel) { _, _ -> close() }
@@ -622,7 +625,8 @@ class MobileModule(private val activity: Activity) {
         main.removeCallbacksAndMessages(null)
         dialog?.dismiss()
         dialog = null
-        if (owner != null) activity.unregisterReceiver(screenOff)
+        chatRevocation?.let { activity.unregisterReceiver(it) }
+        chatRevocation = null
         owner = null
         frame = null
         pkg = ""

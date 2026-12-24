@@ -71,12 +71,12 @@ async def observe(socket, stream, writer, history):
                 await notify("acting")
                 await socket.send_json({"type": "tool", "text": part.tool_name})
         elif isinstance(event, FunctionToolResultEvent):
-            result = event.part.content
-            failed = isinstance(result, dict) and bool(result.get("error"))
-            await notify("thinking", failed=failed)
+            result = event.part.content if isinstance(event.part.content, dict) else {}
+            error = result.get("error")
+            await notify("thinking", failed=bool(error or result.get("screenshot_error")))
             await history.capture_screenshot(event.part, event.content)
-            if failed:
-                await socket.send_json({"type": "notice", "text": result["error"]})
+            if error:
+                await socket.send_json({"type": "notice", "text": error})
         elif isinstance(event, RealtimeTurnCompleteEvent):
             await notify("idle", reply=reply.strip()[:640])
             reply = ""

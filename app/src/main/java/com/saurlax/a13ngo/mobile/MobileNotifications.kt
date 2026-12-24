@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import com.saurlax.a13ngo.R
 
@@ -43,8 +44,30 @@ internal fun Context.ensureMobileChannel(): Boolean {
     val manager = getSystemService(NotificationManager::class.java)
     manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.mobile_name),
         NotificationManager.IMPORTANCE_LOW))
-    return manager.areNotificationsEnabled() &&
-        manager.getNotificationChannel(CHANNEL).importance != NotificationManager.IMPORTANCE_NONE
+    return mobileControlsEnabled()
+}
+
+internal fun Context.mobileControlsEnabled(): Boolean {
+    val manager = getSystemService(NotificationManager::class.java)
+    val channel = manager.getNotificationChannel(CHANNEL) ?: return false
+    return manager.areNotificationsEnabled() && channel.importance != NotificationManager.IMPORTANCE_NONE
+}
+
+// Blocking a channel removes its notifications without sending their delete intents.
+internal fun Context.watchMobileGrant(revoke: () -> Unit): BroadcastReceiver {
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) return revoke()
+            if (!intent.getBooleanExtra(NotificationManager.EXTRA_BLOCKED_STATE, false)) return
+            if (intent.action == NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED ||
+                intent.getStringExtra(NotificationManager.EXTRA_NOTIFICATION_CHANNEL_ID) == CHANNEL) revoke()
+        }
+    }
+    registerReceiver(receiver, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
+        addAction(NotificationManager.ACTION_APP_BLOCK_STATE_CHANGED)
+        addAction(NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED)
+    })
+    return receiver
 }
 
 class MobileControls : BroadcastReceiver() {

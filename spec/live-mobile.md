@@ -132,7 +132,9 @@ cached nodes. A fresh snapshot supplies new targets for node actions.
 The first prompt names the starting package and explains that actions can
 run directly. Ordinary chat uses a separate ongoing notification with pause,
 resume and end actions. Notification commands are scoped to the current
-session. Dismissing a control notification ends access.
+session. Dismissing a control notification, blocking the control channel or
+disabling app notifications ends access for both ordinary chat and Live.
+Turning off reply alerts or Live Update promotion leaves the grant active.
 
 Stop revokes access. Lock, service loss, runtime
 shutdown or run completion also end access. No grant survives a restart.
@@ -259,7 +261,12 @@ control notification is visible and verify it disappears.
 
 In ordinary chat, disable the control channel and verify a launch is rejected.
 Enable it and grant access to Clock. Switch to Stopwatch and back without
-another prompt. Pause before requesting a snapshot and verify the request
+another prompt. Disable the control channel mid-run and verify the next
+snapshot fails. Re-enable it, grant access again and repeat with Live.
+Check that the microphone and projection stop. In a fresh run, verify
+disabling only the reply channel leaves the controls usable.
+
+Pause before requesting a snapshot and verify the request
 waits for Resume. Repeat with End and verify the request fails.
 
 In Live, check that successive completed answers replace the public banner.
