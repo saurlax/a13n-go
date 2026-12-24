@@ -17,6 +17,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
+import android.widget.Toast
 import com.saurlax.a13ngo.MainActivity
 import com.saurlax.a13ngo.R
 import org.json.JSONObject
@@ -25,6 +26,23 @@ import java.util.concurrent.CompletableFuture
 private typealias Reply = CompletableFuture<JSONObject>
 private fun Reply.fail(reason: String) = complete(JSONObject().put("error", reason))
 private fun Reply.accept(accepted: Boolean) = complete(JSONObject().put("accepted", accepted))
+
+internal fun openMobileAccessibilitySettings(context: Context, launch: (Intent) -> Unit = context::startActivity): Boolean {
+    val service = ComponentName(context, MobileService::class.java).flattenToString()
+    val details = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+        .putExtra(Intent.EXTRA_COMPONENT_NAME, service)
+    for (intent in listOf(details, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))) {
+        try {
+            launch(intent)
+            return true
+        } catch (_: ActivityNotFoundException) {
+            // Some builds expose only the general accessibility settings.
+        } catch (_: SecurityException) {
+            // Android can restrict the details activity to system apps and installers.
+        }
+    }
+    return false
+}
 
 // All state transitions, including approval callbacks, run on the main thread.
 class MobileModule(private val activity: Activity) {
@@ -103,14 +121,8 @@ class MobileModule(private val activity: Activity) {
                 result.fail("Bring a13n Go to the foreground")
                 return
             }
-            try {
-                activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                result.accept(true)
-            } catch (_: ActivityNotFoundException) {
-                result.fail("Accessibility settings unavailable")
-            } catch (_: SecurityException) {
-                result.fail("Android denied opening settings")
-            }
+            if (openMobileAccessibilitySettings(activity)) result.accept(true)
+            else result.fail("Accessibility settings unavailable")
             return
         }
         if (run.isBlank()) {
@@ -421,13 +433,15 @@ class MobileModule(private val activity: Activity) {
         dialog?.dismiss()
         val host = MobileService.current
         if (host == null) {
-            val settings = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            val notice = AlertDialog.Builder(activity).setTitle(R.string.mobile_name)
-                .setMessage(R.string.mobile_access).setNegativeButton(android.R.string.cancel, null)
-            if (settings.resolveActivity(activity.packageManager) != null) {
-                notice.setPositiveButton(android.R.string.ok) { _, _ -> activity.startActivity(settings) }
-            }
-            dialog = notice.show()
+            dialog = AlertDialog.Builder(activity).setTitle(R.string.mobile_name)
+                .setMessage(R.string.mobile_access)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.live_open_accessibility) { _, _ ->
+                    if (!openMobileAccessibilitySettings(activity)) {
+                        Toast.makeText(activity, R.string.mobile_access, Toast.LENGTH_LONG).show()
+                    }
+                }
+                .show()
             result.fail(activity.getString(R.string.mobile_access))
             return
         }

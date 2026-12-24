@@ -25,6 +25,8 @@ internal class VoiceSession(
     var update: (() -> Unit)? = null
     var onStop: (() -> Unit)? = null
     @Volatile private var player: AudioTrack? = null
+    var recording = false
+        private set
     var screen: ScreenCapture? = null
     var onReply: ((String) -> Unit)? = null
 
@@ -82,6 +84,10 @@ internal class VoiceSession(
             val buffer = ByteArray(8192)
             while (!closed) {
                 val size = source.readInt()
+                if (size == Int.MIN_VALUE) {
+                    main.post { if (!closed && screen != null && !recording) start() }
+                    continue
+                }
                 if (size == 0) {
                     main.post { toggle() }
                     continue
@@ -104,8 +110,18 @@ internal class VoiceSession(
     private fun format(rate: Int, channels: Int) = AudioFormat.Builder()
         .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(channels).build()
 
+    fun authorized() {
+        try {
+            DataOutputStream(peer.outputStream).writeInt(-4)
+        } catch (_: IOException) {
+            stop()
+        }
+    }
+
     @SuppressLint("MissingPermission") // VoiceController checks RECORD_AUDIO before starting the service.
-    fun start() {
+    private fun start() {
+        recording = true
+        update?.invoke()
         worker("Live microphone") {
             val recorder = AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                 .setAudioFormat(format(inputRate, AudioFormat.CHANNEL_IN_MONO))

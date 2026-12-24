@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -30,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,12 +38,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
     val session = remember(api) { NativeMobileSession(api) }
-    val scope = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales[0]
     val language = when {
         locale.language == "zh" && locale.country in setOf("", "CN", "SG") -> "zh-CN"
@@ -56,14 +52,12 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
     var selectedId by remember(api) { mutableStateOf<String?>(null) }
     var playback by remember { mutableStateOf(false) }
     var modelMenu by remember { mutableStateOf(false) }
-    var accessibilityPrompt by remember { mutableStateOf(false) }
-    var checking by remember { mutableStateOf(false) }
     var loading by remember(api) { mutableStateOf(true) }
     var refresh by remember(api) { mutableIntStateOf(0) }
     var issue by remember(api) { mutableStateOf<ChatIssue?>(null) }
     val selected = models?.firstOrNull { it.id == selectedId }
     val idle = session.phase == MobilePhase.Idle
-    val canEdit = idle && !checking && !loading
+    val canEdit = idle && !loading
 
     LaunchedEffect(api, refresh) {
         loading = true
@@ -90,7 +84,7 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (loading || checking || session.phase == MobilePhase.Connecting || session.phase == MobilePhase.Closing) {
+            if (loading || session.phase == MobilePhase.Connecting || session.phase == MobilePhase.Closing) {
                 AnimatedGoLogo(Modifier.size(72.dp))
             } else {
                 Image(painterResource(R.drawable.a13n_logo), contentDescription = null, modifier = Modifier.size(72.dp))
@@ -129,28 +123,17 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
                     }
                 }
                 Button(
-                    enabled = !checking && !loading && session.phase != MobilePhase.Closing,
+                    enabled = !loading && session.phase != MobilePhase.Closing,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         if (!idle) session.stop()
-                        else if (!checking) {
-                            checking = true
+                        else {
                             issue = null
-                            scope.launch {
-                                try {
-                                    chatRequest({ issue = it }) {
-                                        if (api.mobileAccessibilityEnabled()) session.start(selected.id, playback, language)
-                                        else accessibilityPrompt = true
-                                    }
-                                } finally {
-                                    checking = false
-                                }
-                            }
+                            session.start(selected.id, playback, language)
                         }
                     },
                 ) {
                     val label = when {
-                        checking -> R.string.live_checking
                         idle -> R.string.live_start
                         session.phase == MobilePhase.Live || session.phase == MobilePhase.Closing -> R.string.live_end
                         else -> android.R.string.cancel
@@ -170,22 +153,4 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
         }
     }
 
-    if (accessibilityPrompt) AlertDialog(
-        onDismissRequest = { accessibilityPrompt = false },
-        title = { Text(stringResource(R.string.live_enable_accessibility)) },
-        text = { Text(stringResource(R.string.live_enable_accessibility_hint)) },
-        dismissButton = {
-            TextButton(onClick = { accessibilityPrompt = false }) { Text(stringResource(android.R.string.cancel)) }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                accessibilityPrompt = false
-                scope.launch {
-                    chatRequest({ issue = it }) {
-                        if (!api.openMobileAccessibilitySettings()) issue = ChatIssue(R.string.mobile_access)
-                    }
-                }
-            }) { Text(stringResource(R.string.live_open_accessibility)) }
-        },
-    )
 }

@@ -30,7 +30,7 @@
     <string name="mobile_name">a13n Go Live Mobile</string>
     <string name="mobile_allow">Allow</string>
     <string name="mobile_stop">Stop sharing</string>
-    <string name="mobile_access">To use Live Mobile, enable a13n Go in Android accessibility settings, then retry.</string>
+    <string name="mobile_access">Open Accessibility in Android Settings, select a13n Go under installed services, and turn it on. Then try again.</string>
     <string name="mobile_tap">Tap “%1$s”</string>
     <string name="mobile_type">Enter “%2$s” in “%1$s”</string>
     <string name="mobile_forward">Scroll “%1$s” forward</string>
@@ -46,6 +46,7 @@
     <string name="mobile_paused">Paused</string>
     <string name="mobile_resume">Resume</string>
     <string name="voice_start">Start Live Mobile</string>
+    <string name="voice_accessibility_setup">In Accessibility, select a13n Go under installed services and enable it. Return to Go to continue to screen sharing.</string>
     <string name="voice_consent">Allow AI to read and operate visible screens, including Home, Settings and Go, for this session? Microphone audio and on-demand screenshots go to the selected model. Actions run without individual approval prompts. Pause or stop from the capsule.</string>
     <string name="voice_listening">Listening</string>
     <string name="voice_muted">Microphone muted</string>
@@ -190,7 +191,7 @@
     <string name="live_playback">Play spoken replies</string>
     <string name="live_models_empty">Add an eligible realtime model in Harness to start Live Mobile.</string>
     <string name="live_enable_accessibility">Enable accessibility</string>
-    <string name="live_enable_accessibility_hint">Enable a13n Go in Android accessibility settings, then return here and tap Start Live Mobile.</string>
+    <string name="live_enable_accessibility_hint">Select a13n Go under installed services in Accessibility and turn it on. Then return here and tap Start Live Mobile.</string>
     <string name="live_open_accessibility">Open Android settings</string>
     <string name="live_connect_failed">Could not connect to Live Mobile.</string>
     <string name="live_voice_unavailable">Check accessibility, microphone, notifications and screen sharing.</string>

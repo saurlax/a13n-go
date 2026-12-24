@@ -33,6 +33,8 @@ internal class VoiceController(
         private set
     private var dialog: AlertDialog? = null
     private var permissionCode = 100
+    private enum class Authorization { Confirm, Accessibility, Permissions, Projection }
+    private var authorization = Authorization.Confirm
 
     fun open(request: JSONObject, peer: LocalSocket) {
         val input = request.optInt("input")
@@ -51,24 +53,39 @@ internal class VoiceController(
             permissionCode++
         }
         current = session
+        authorization = Authorization.Confirm
         session.watch()
+        val consent = activity.getString(R.string.voice_consent)
+        val needsAccessibility = MobileService.current == null
         dialog = AlertDialog.Builder(activity).setTitle(R.string.voice_start)
-            .setMessage(R.string.voice_consent)
+            .setMessage(if (needsAccessibility) {
+                "$consent\n\n" + activity.getString(R.string.voice_accessibility_setup)
+            } else consent)
             .setNegativeButton(android.R.string.cancel) { _, _ -> session.stop() }
             .setOnCancelListener { session.stop() }
             .setPositiveButton(R.string.voice_start) { _, _ ->
                 if (current !== session) return@setPositiveButton
-                val permissions = mutableListOf(RECORD_AUDIO)
-                if (Build.VERSION.SDK_INT >= 33) permissions.add(POST_NOTIFICATIONS)
-                val missing = permissions.filter { activity.checkSelfPermission(it) != PERMISSION_GRANTED }
-                if (missing.isEmpty()) onPermission(permissionCode)
-                else activity.requestPermissions(missing.toTypedArray(), permissionCode)
+                if (MobileService.current == null) {
+                    authorization = Authorization.Accessibility
+                    if (!openMobileAccessibilitySettings(activity) { intent ->
+                        activity.startActivityForResult(intent, permissionCode)
+                    }) session.stop()
+                } else requestPermissions()
             }.show().apply { getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true }
+    }
+
+    private fun requestPermissions() {
+        authorization = Authorization.Permissions
+        val permissions = mutableListOf(RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) permissions.add(POST_NOTIFICATIONS)
+        val missing = permissions.filter { activity.checkSelfPermission(it) != PERMISSION_GRANTED }
+        if (missing.isEmpty()) onPermission(permissionCode)
+        else activity.requestPermissions(missing.toTypedArray(), permissionCode)
     }
 
     fun onPermission(code: Int) {
         val session = current ?: return
-        if (code != permissionCode) return
+        if (code != permissionCode || authorization != Authorization.Permissions) return
         val manager = activity.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, activity.getString(R.string.mobile_name),
             NotificationManager.IMPORTANCE_LOW))
@@ -82,6 +99,7 @@ internal class VoiceController(
         val consent = if (Build.VERSION.SDK_INT >= 34) {
             projection.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
         } else projection.createScreenCaptureIntent()
+        authorization = Authorization.Projection
         try {
             activity.startActivityForResult(consent, permissionCode)
         } catch (_: ActivityNotFoundException) {
@@ -92,6 +110,19 @@ internal class VoiceController(
     fun onScreenPermission(code: Int, result: Int, data: Intent?) {
         val session = current ?: return
         if (code != permissionCode) return
+        if (authorization == Authorization.Accessibility) {
+            val service = ComponentName(activity, MobileService::class.java)
+            val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+            val enabled = manager.getEnabledAccessibilityServiceList(
+                android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK,
+            ).any { info ->
+                val candidate = info.resolveInfo.serviceInfo
+                service == ComponentName(candidate.packageName, candidate.name)
+            }
+            if (enabled) requestPermissions() else session.stop()
+            return
+        }
+        if (authorization != Authorization.Projection) return
         if (result != Activity.RESULT_OK || data == null || MobileService.current == null ||
             activity.isFinishing || activity.isDestroyed || VoiceService.pending != null) {
             session.stop()
@@ -133,7 +164,11 @@ class VoiceService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(if (session.muted) R.drawable.ic_mobile_mute else R.drawable.ic_mobile_mic)
             .setContentTitle(getString(R.string.mobile_name))
-            .setContentText(getString(if (session.muted) R.string.voice_muted else R.string.voice_listening))
+            .setContentText(getString(when {
+                !session.recording -> R.string.live_connecting
+                session.muted -> R.string.voice_muted
+                else -> R.string.voice_listening
+            }))
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, com.saurlax.a13ngo.MainActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true).setOnlyAlertOnce(true)
@@ -167,7 +202,7 @@ class VoiceService : Service() {
                 session.update = { getSystemService(NotificationManager::class.java).notify(NOTICE, notice(session)) }
                 if (getSystemService(KeyguardManager::class.java).isDeviceLocked ||
                     !getSystemService(PowerManager::class.java).isInteractive) session.stop()
-                else session.start()
+                else session.authorized()
             } catch (_: SecurityException) {
                 session.stop()
             }

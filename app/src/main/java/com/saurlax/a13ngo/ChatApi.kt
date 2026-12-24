@@ -149,12 +149,6 @@ internal class ChatApi(address: Uri) {
             MobileModel(it.getString("id"), it.getString("name"))
         }
 
-    suspend fun mobileAccessibilityEnabled(): Boolean =
-        request("/api/apps/a13n-go/accessibility").getBoolean("enabled")
-
-    suspend fun openMobileAccessibilitySettings(): Boolean =
-        request("/api/apps/a13n-go/accessibility/settings", JSONObject()).optBoolean("accepted")
-
     suspend fun threads(cursor: String?, search: String? = null): ChatThreadPage {
         val query = search?.let { "&query=${Uri.encode(it)}" }.orEmpty()
         val page = request("/api/threads?limit=30" + cursor.query() + query)
