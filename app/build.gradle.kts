@@ -43,8 +43,16 @@ val prepareRuntime by tasks.registering(Exec::class) {
     commandLine(script.absolutePath, ndkPath.get())
 }
 
+val prepareHui by tasks.registering(Exec::class) {
+    val script = rootProject.file("scripts/prepare-hui.sh")
+    inputs.files(script, rootProject.file("scripts/hui-requirements.txt"))
+    outputs.dir(runtime.dir("hui-assets"))
+    commandLine(script.absolutePath)
+}
+
 android.sourceSets["main"].apply {
     jniLibs.directories.add("../.runtime/tawcroot-jniLibs")
     assets.directories.add("../.runtime/assets")
+    assets.directories.add("../.runtime/hui-assets")
 }
-tasks.named("preBuild") { dependsOn(prepareRuntime) }
+tasks.named("preBuild") { dependsOn(prepareRuntime, prepareHui) }
