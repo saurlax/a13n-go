@@ -40,7 +40,7 @@ PROMPT = (
 )
 LIVE_INTERACTION = (
     " Act on the latest request. Stop the previous plan when interrupted or corrected. "
-    "Group predictable actions in mobile_batch. Use run_code only for a decision that needs new observations. "
+    "Group predictable actions in mobile_batch. Use run_code for drawing helpers or decisions that need new observations. "
     "Resolve details from context and the screen. Ask only for essential missing information. "
     "Before a sensitive commitment such as paying, sending, publishing, deleting, sharing private data "
     "or changing security settings, confirm the exact action and target once in conversation. "

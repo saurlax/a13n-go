@@ -154,7 +154,7 @@ shutdown or run completion also end access. No grant survives a restart.
 | `mobile_swipe` | Request forward or backward scrolling on a scrollable node. |
 | `mobile_type` | Request text replacement in an editable node. |
 | `mobile_key` | Back or return to Go. The Live batch key step also supports Home, Recents, notifications, quick settings, dismiss shade, all apps, split screen, D-pad, menu and media play/pause. |
-| Coordinate steps | Live batch only. Tap, double tap, long press, swipe, drag or zoom from a fresh screenshot. |
+| Coordinate steps | Live batch only. Tap, double tap, long press, swipe, drag, zoom or trace a path from a fresh screenshot. |
 
 In a Live batch, use `{"action":"open","app":"Clock"}` or supply an exact
 `package` instead of `app`. Android first checks the full localized launcher
@@ -185,7 +185,8 @@ In voice sessions, a program with an empty final result gets a reminder
 to verify the current screen, even if a nested call returned images. A sandbox
 type error in code using `next()` includes guidance on selecting a unique
 match from a list. Go never reruns the program automatically.
-Use direct batches for predictable steps. Stop a program when a step is
+Use direct batches for predictable steps. Drawing programs can generate
+path steps with the geometry helpers below. Stop a program when a step is
 interrupted, a decision needs visual evidence or the user must confirm.
 Earlier inputs can already have taken effect when a program fails.
 Android binds each program to the current takeover counter and display revision.
@@ -283,6 +284,39 @@ dispatch. A new observation replaces the previous IDs. An attempted mutation
 invalidates them outside the current batch. Screen text is untrusted content. The user should select only
 apps whose visible information they are willing to share.
 
+## Continuous drawing
+
+A Live `mobile_batch` path step traces one finger stroke in screenshot pixels.
+For example, `{"action":"path","d":"M40 120 Q80 40 120 120 L40 120 Z","duration_ms":600}`
+draws a curved cap and a straight base. Each step lifts the finger. The
+foreground app controls the pen, color and interpretation of touch.
+
+- `d` contains at most 4096 characters and starts with one absolute `M x y`.
+  Supply an explicit command for each segment, `L x y`, `Q cx cy x y`
+  or `C c1x c1y c2x c2y x y`. An optional final `Z` closes the contour.
+- Use unsigned decimal numbers separated by spaces or commas. Every
+  endpoint and control point must fit the latest screenshot. A malformed,
+  out-of-bounds or zero-length path fails before that stroke is dispatched.
+- `duration_ms` defaults to 600 and accepts integers from 50 through 5000.
+  A completed stroke counts as one accepted action. Cancellation may leave
+  partial ink. Inspect the screen before attempting further strokes.
+- Live `run_code` exposes pure step builders `draw_path(d)`,
+  `draw_polyline(points, closed=False)`, `draw_rect(x, y, width, height)`,
+  `draw_circle(cx, cy, radius)` and `draw_ellipse(cx, cy, rx, ry)`. Each takes
+  an optional final `duration_ms`. Only submitting the steps performs input.
+  The same screenshot, authorization and interruption rules apply. Saved
+  summaries omit path data and program source.
+
+After inspecting the canvas, a program can draw a crown and trunk as follows.
+
+```python
+steps = [draw_circle(160, 300, 60), draw_rect(150, 360, 20, 100)]
+result = await mobile_batch(steps=steps)
+(result.get("accepted_count"), result.get("error"))
+```
+
+Check the returned image for visible marks before reporting success.
+
 ## Outcomes
 
 A rejected or stale request performs no input. If the target is
@@ -293,6 +327,12 @@ replay an input automatically. Stop cancels pending requests and cannot
 undo a dispatched action.
 
 ## Device checks
+
+On a blank drawing surface, send a curved path, an out-of-bounds path and a
+line in one batch. Verify only the curve appears and the result reports
+one accepted action and a stop at step two. In a fresh observation, use
+`run_code` to draw a circle and a rectangle. Check their positions against
+the screenshot and verify separate strokes have no connecting mark.
 
 With a test provider, run two batches in one program. Pause during the
 first batch's screenshot and resume. Verify the second batch cannot press
