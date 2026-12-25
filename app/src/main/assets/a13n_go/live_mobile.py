@@ -4,6 +4,7 @@ import base64
 import json
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
+from pathlib import Path
 from time import monotonic
 from typing import Annotated, Literal
 
@@ -141,6 +142,12 @@ class Swipe(BaseModel, extra="forbid"):
 Coordinate = Annotated[int, Field(ge=0, le=1279)]
 
 
+class DrawingPath(BaseModel, extra="forbid"):
+    action: Literal["path"]
+    d: str = Field(min_length=1, max_length=4096)
+    duration_ms: int = Field(default=600, ge=50, le=5000)
+
+
 class Gesture(BaseModel, extra="forbid"):
     action: Literal["tap", "double_tap", "long_press", "swipe", "drag", "zoom_in", "zoom_out"]
     x: Coordinate
@@ -151,7 +158,7 @@ class Gesture(BaseModel, extra="forbid"):
 
 async def mobile_batch(
     ctx: RunContext[AgentContext],
-    steps: Annotated[list[Open | OpenApp | Key | Tap | TypeText | Swipe | Gesture], Field(min_length=1, max_length=32)],
+    steps: Annotated[list[Open | OpenApp | Key | Tap | TypeText | Swipe | Gesture | DrawingPath], Field(min_length=1, max_length=32)],
     tap_interval_ms: Annotated[int, Field(ge=1, le=1000)] = 10,
     observe: Literal["none", "snapshot", "screenshot", "both"] = "both",
 ):
@@ -170,6 +177,9 @@ async def mobile_batch(
     On screen_changed discard pending coordinates and plan from the returned image.
     Tap, double_tap and long_press use x,y.
     For swipe and drag add end_x,end_y. For zoom give the two farthest finger positions.
+    Draw one continuous stroke with {"action":"path","d":"M40 120 Q80 40 120 120 L40 120 Z"}.
+    Use explicit absolute M (once), L, Q or C per segment and optional final Z. All endpoints and
+    controls must fit the screenshot. Use separate steps to lift the finger. duration_ms: 50-5000, default 600.
     Consecutive coordinate taps use tap_interval_ms between starts (default 10 ms).
     """
     started = monotonic()
@@ -180,7 +190,7 @@ async def mobile_batch(
         index = progress["accepted_count"]
         step = steps[index]
         count = 1
-        if isinstance(step, Gesture):
+        if isinstance(step, (Gesture, DrawingPath)):
             if step.action == "tap":
                 while index + count < len(steps):
                     following = steps[index + count]
@@ -239,6 +249,9 @@ async def mobile_batch(
     return _with_image(image, progress) if image is not None else progress
 
 
+_DRAWING_HELPERS = Path(__file__).with_name("drawing.py").read_text(encoding="utf-8")
+
+
 class MobileCodeGuidance(AbstractCapability):
     """Keep Harness execution and diagnostics, with actionable guidance for the mobile model."""
 
@@ -257,6 +270,8 @@ class MobileCodeGuidance(AbstractCapability):
         program = _Program(start["takeover"], start["screen_revision"])
         token = _program.set(program)
         try:
+            if "draw_" in args["code"]:
+                args = {**args, "code": _DRAWING_HELPERS + "\n" + args["code"]}
             result = await self._execute(args, handler)
         finally:
             _program.reset(token)
@@ -327,6 +342,11 @@ class MobilePlugin(AbstractHarnessPlugin):
                 "without a focus tap. If focused, omit node. Include the requested next tap in the same "
                 "batch when its target is already clear and no confirmation is needed. Each new observation "
                 "renumbers nodes. Re-select by role, actions and label after a refresh.\n"
+                "DRAWING — Inspect the canvas and pen first. For curves use path steps. In run_code, "
+                "draw_path(d), draw_circle(cx,cy,radius), draw_ellipse(cx,cy,rx,ry), draw_rect(x,y,width,height) "
+                "and draw_polyline(points,closed=False) return step dictionaries, never await them. "
+                "Example: r = await mobile_batch(steps=[draw_circle(150,300,40),draw_path('M110 320 Q150 350 190 320')]). "
+                "Use actual canvas pixels. Check the resulting image for every requested shape before claiming success.\n"
                 "RUN_CODE — Send JSON with a code string. Use top-level await. NEVER use next() for node "
                 "selection. It fails with TypeError in Monty. Always collect a list for EACH target, "
                 "check its length, then index it. Keep the last expression outside all branches.\n"

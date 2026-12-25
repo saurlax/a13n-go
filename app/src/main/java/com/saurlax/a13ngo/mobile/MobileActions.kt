@@ -74,8 +74,14 @@ internal class MobileGesture(
     }
 
     fun start(args: JSONObject, tapDuration: Long = 60) {
-        val first = point(args, "x", "y") ?: return finish("Point outside screenshot bounds")
         val kind = args.optString("kind")
+        if (kind == "path") {
+            val path = frame.drawingPath(args.getString("d"))
+                ?: return finish("Use one nonzero M/L/Q/C/Z path with all points inside the screenshot")
+            val stroke = StrokeDescription(path, 0, args.getLong("duration_ms"))
+            return dispatch(GestureDescription.Builder().addStroke(stroke).build())
+        }
+        val first = point(args, "x", "y") ?: return finish("Point outside screenshot bounds")
         val hold = ViewConfiguration.getLongPressTimeout() + 150L
         val builder = GestureDescription.Builder()
         fun stroke(from: PointF, to: PointF? = null, duration: Long = 60, delay: Long = 0) {
