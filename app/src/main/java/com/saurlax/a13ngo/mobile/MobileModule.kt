@@ -70,6 +70,7 @@ class MobileModule(private val activity: Activity) {
         service = host
         host.session = this
         audio = session
+        displays.registerDisplayListener(displayListener, main)
         host.liveEvents(true)
         session.canShowReply = ::active
         session.setPaused = { if (it) pause() else resume() }
@@ -92,6 +93,19 @@ class MobileModule(private val activity: Activity) {
     private var revision = 0L
     private var completedTaps = 0
     private var observedFrame: GestureFrame? = null
+    private var batchScreen = 0L
+    private var screenRevision = 0L
+    private var screenSize = Point()
+    private var rotation = -1
+    // The background Go activity can retain stale window bounds during rotation.
+    private val displays get() = checkNotNull(service).getSystemService(DisplayManager::class.java)
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id == Display.DEFAULT_DISPLAY) updateDisplay()
+        }
+    }
     private var owner: String? = null
     private var pkg = ""
     private var chatId: String? = null
@@ -168,7 +182,10 @@ class MobileModule(private val activity: Activity) {
         // A program spans multiple independent batches, each with its own revision.
         if (method == "begin_code") {
             if (audio == null || paused) result.fail("Live control unavailable. Discard this program.")
-            else result.complete(JSONObject().put("takeover", takeover))
+            else {
+                updateDisplay()
+                result.complete(JSONObject().put("takeover", takeover).put("screen_revision", screenRevision))
+            }
             return
         }
         if (args.has("takeover") && (paused || audio == null || args.optLong("takeover", -1) != takeover)) {
@@ -184,6 +201,14 @@ class MobileModule(private val activity: Activity) {
             return
         }
         val host = checkNotNull(service)
+        if (audio != null && args.optBoolean("batch")) {
+            updateDisplay()
+            if (!args.has("continuation")) batchScreen = screenRevision
+            if (batchScreen != screenRevision || args.optLong("program_screen", screenRevision) != screenRevision) {
+                result.complete(screenChanged())
+                return
+            }
+        }
         // A batch continuation belongs to exactly one observation, before any takeover or intervening call.
         if (args.has("continuation") && (audio == null || args.optLong("continuation") != revision ||
                 observedFrame != gestureFrame(host))) {
@@ -260,17 +285,18 @@ class MobileModule(private val activity: Activity) {
         val live = audio
         if (live != null && method == "snapshot") {
             val response = JSONObject()
-            observeScreen(host, true, response)
+            val current = observeScreen(host, true, response)
             val observation = response.optJSONObject("observation")
             if (observation == null) result.fail("No accessibility tree. Use mobile_screenshot to inspect the screen.")
-            else result.complete(observation)
+            else result.complete(current.describe(observation))
             return
         }
         val root = host.rootInActiveWindow
         val foreground = root?.packageName?.toString()
         if ((method == "gesture" || method == "taps") && live != null) {
             if (previous == null || previous != gestureFrame(host)) {
-                result.fail("Take a fresh mobile_screenshot before a gesture.")
+                if (previous != null && previous.screenRevision != screenRevision) result.complete(screenChanged())
+                else result.fail("Take a fresh mobile_screenshot before a gesture.")
                 return
             }
             if (method == "taps" || args.optString("kind") in setOf("tap", "double_tap")) nodes.clearObservation()
@@ -317,8 +343,7 @@ class MobileModule(private val activity: Activity) {
                     before != current -> response.put("error", "Screen changed during capture. Use current controls or refresh.")
                     else -> {
                         frame = current
-                        response.put("package", current.pkg ?: "unknown").put("jpeg", jpeg)
-                            .put("width", size.width).put("height", size.height)
+                        current.describe(response).put("package", current.pkg ?: "unknown").put("jpeg", jpeg)
                     }
                 }
                 result.complete(response)
@@ -361,7 +386,8 @@ class MobileModule(private val activity: Activity) {
                 if (current == null || observedFrame != gestureFrame(host, current)) {
                     pending = null
                     nodes.clear()
-                    result.fail("Batch interrupted. Inspect the current screen.")
+                    if (batchScreen != screenRevision) result.complete(screenChanged())
+                    else result.fail("Batch interrupted. Inspect the current screen.")
                     return@postDelayed
                 }
                 nodes.snapshot(current, pkg)
@@ -379,7 +405,7 @@ class MobileModule(private val activity: Activity) {
             observedFrame = current
             nodes.clear()
             if (controls && root != null && current.pkg != null) {
-                response.put("observation", nodes.snapshot(root, current.pkg, current.bounds))
+                response.put("observation", nodes.snapshot(root, current.pkg, current))
             }
             current
         }
@@ -490,8 +516,9 @@ class MobileModule(private val activity: Activity) {
     private fun completeObserved(host: MobileService, result: Reply, response: JSONObject) {
         wake = null
         val current = gestureFrame(host)
+        if (audio != null && batchScreen != current.screenRevision) screenChanged(response)
         if (current.pkg != pkg) followLiveWindow(current.pkg)
-        else if (response.optBoolean("accepted")) {
+        else if (response.optBoolean("accepted") && !response.has("screen_changed")) {
             if (current != observedFrame) nodes.clear()
             observedFrame = current
             response.put("continuation", revision)
@@ -500,12 +527,26 @@ class MobileModule(private val activity: Activity) {
         result.complete(response)
     }
 
-    @Suppress("DEPRECATION") // Full display coordinates must not inherit the Go activity's bounds.
-    private fun gestureFrame(host: MobileService, root: AccessibilityNodeInfo? = host.rootInActiveWindow): GestureFrame {
-        val display = checkNotNull(host.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
+    private fun screenChanged(response: JSONObject = JSONObject()) = response
+        .put("screen_changed", true).put("error", "Display changed. Replan using the new screenshot.")
+
+    @Suppress("DEPRECATION") // Sample at dispatch too, in case the listener has not run yet.
+    private fun updateDisplay() {
+        val display = checkNotNull(displays.getDisplay(Display.DEFAULT_DISPLAY))
         val size = Point().also(display::getRealSize)
+        val angle = display.rotation
+        if (size != screenSize || angle != rotation) {
+            screenSize = size
+            rotation = angle
+            screenRevision++
+            nodes.clear()
+        }
+    }
+
+    private fun gestureFrame(host: MobileService, root: AccessibilityNodeInfo? = host.rootInActiveWindow): GestureFrame {
+        updateDisplay()
         return GestureFrame(root?.packageName?.toString(), root?.windowId,
-            Rect(0, 0, size.x, size.y), display.rotation)
+            Rect(0, 0, screenSize.x, screenSize.y), rotation, screenRevision)
     }
 
     private fun followLiveWindow(foreground: String?) {
@@ -749,7 +790,10 @@ class MobileModule(private val activity: Activity) {
         frame = null
         pkg = ""
         val session = audio
-        if (session != null) service?.liveEvents(false)
+        if (session != null) {
+            displays.unregisterDisplayListener(displayListener)
+            service?.liveEvents(false)
+        }
         wake = null
         audio?.canShowReply = null
         audio?.setPaused = null
