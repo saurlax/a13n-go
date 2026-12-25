@@ -26,8 +26,8 @@ _open_runs: set[str] = set()
 @dataclass
 class _Program:
     takeover: int
+    screen_revision: int
     interrupted: bool = False
-    screen_changed: bool = False
 
 
 _program: ContextVar[_Program | None] = ContextVar("mobile_program", default=None)
@@ -36,14 +36,11 @@ _program: ContextVar[_Program | None] = ContextVar("mobile_program", default=Non
 async def _mobile(run, method, **args):
     program = _program.get()
     if program is not None:
-        if program.screen_changed and args.get("batch"):
-            return {"error": "Display changed. End this program and replan from the latest screenshot."}
+        args["program_screen"] = program.screen_revision
         args["takeover"] = program.takeover
     result = await request("live_mobile", run, method, **args)
     if program is not None and result.get("interrupted"):
         program.interrupted = True
-    if program is not None and result.get("screen_changed"):
-        program.screen_changed = True
     return result
 
 
@@ -141,7 +138,7 @@ class Swipe(BaseModel, extra="forbid"):
     direction: Literal["forward", "backward"]
 
 
-Coordinate = Annotated[int, Field(ge=0)]
+Coordinate = Annotated[int, Field(ge=0, le=1279)]
 
 
 class Gesture(BaseModel, extra="forbid"):
@@ -257,7 +254,7 @@ class MobileCodeGuidance(AbstractCapability):
         start = await request("live_mobile", ctx.deps.run_id, "begin_code")
         if "error" in start:
             raise failed(start["error"])
-        program = _Program(start["takeover"])
+        program = _Program(start["takeover"], start["screen_revision"])
         token = _program.set(program)
         try:
             result = await self._execute(args, handler)

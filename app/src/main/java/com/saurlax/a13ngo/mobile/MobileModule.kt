@@ -97,7 +97,8 @@ class MobileModule(private val activity: Activity) {
     private var screenRevision = 0L
     private var screenSize = Point()
     private var rotation = -1
-    private val displays = activity.getSystemService(DisplayManager::class.java)
+    // The background Go activity can retain stale window bounds during rotation.
+    private val displays get() = checkNotNull(service).getSystemService(DisplayManager::class.java)
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) = Unit
         override fun onDisplayRemoved(id: Int) = Unit
@@ -181,7 +182,10 @@ class MobileModule(private val activity: Activity) {
         // A program spans multiple independent batches, each with its own revision.
         if (method == "begin_code") {
             if (audio == null || paused) result.fail("Live control unavailable. Discard this program.")
-            else result.complete(JSONObject().put("takeover", takeover))
+            else {
+                updateDisplay()
+                result.complete(JSONObject().put("takeover", takeover).put("screen_revision", screenRevision))
+            }
             return
         }
         if (args.has("takeover") && (paused || audio == null || args.optLong("takeover", -1) != takeover)) {
@@ -200,7 +204,7 @@ class MobileModule(private val activity: Activity) {
         if (audio != null && args.optBoolean("batch")) {
             updateDisplay()
             if (!args.has("continuation")) batchScreen = screenRevision
-            if (batchScreen != screenRevision) {
+            if (batchScreen != screenRevision || args.optLong("program_screen", screenRevision) != screenRevision) {
                 result.complete(screenChanged())
                 return
             }

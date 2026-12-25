@@ -188,7 +188,9 @@ match from a list. Go never reruns the program automatically.
 Use direct batches for predictable steps. Stop a program when a step is
 interrupted, a decision needs visual evidence or the user must confirm.
 Earlier inputs can already have taken effect when a program fails.
-Android binds each program to the current takeover counter. Pausing invalidates
+Android binds each program to the current takeover counter and display revision.
+A display change blocks further inputs from that program, including later
+batches after a successful refresh. Pausing invalidates
 its remaining calls, even after Resume and between separate batches.
 
 Ordinary chats use individual input tools. Live uses `mobile_batch` for
