@@ -270,8 +270,6 @@ class MobileCodeGuidance(AbstractCapability):
         program = _Program(start["takeover"], start["screen_revision"])
         token = _program.set(program)
         try:
-            if "draw_" in args["code"]:
-                args = {**args, "code": _DRAWING_HELPERS + "\n" + args["code"]}
             result = await self._execute(args, handler)
         finally:
             _program.reset(token)
@@ -280,23 +278,33 @@ class MobileCodeGuidance(AbstractCapability):
         return result
 
     async def _execute(self, args, handler):
+        prefix = _DRAWING_HELPERS + "\n" if "draw_" in args["code"] else ""
         try:
-            result = await handler(args)
+            result = await handler({**args, "code": prefix + args["code"]} if prefix else args)
         except ToolFailedError as failure:
-            if "next(" not in args["code"]:
+            if not prefix and "next(" not in args["code"]:
                 raise
             try:
                 report = json.loads(str(failure))
             except json.JSONDecodeError:
                 raise failure
             error = report.get("error")
-            if not isinstance(error, dict) or error.get("exception_type") != "TypeError":
+            if not isinstance(error, dict):
                 raise
-            error["message"] += (
-                ". Check next(): Monty generator expressions produce lists, not iterators. "
-                "Use a list comprehension, check len(matches) == 1, then use matches[0]. "
-                "Do not replay previous actions. Inspect the current screen and finish with mobile_batch."
-            )
+            location = error.get("location")
+            if prefix and location:
+                line = location["line"] - prefix.count("\n")
+                if line > 0:
+                    location["line"] = line
+                else:
+                    del error["location"]
+                    error["message"] += ". Check the arguments supplied to the drawing helper."
+            if "next(" in args["code"] and error.get("exception_type") == "TypeError":
+                error["message"] += (
+                    ". Check next(): Monty generator expressions produce lists, not iterators. "
+                    "Use a list comprehension, check len(matches) == 1, then use matches[0]. "
+                    "Do not replay previous actions. Inspect the current screen and finish with mobile_batch."
+                )
             part = replace(failure.tool_failed, content=json.dumps(report, separators=(",", ":")))
             raise ToolFailedError(part) from failure
 
@@ -342,11 +350,13 @@ class MobilePlugin(AbstractHarnessPlugin):
                 "without a focus tap. If focused, omit node. Include the requested next tap in the same "
                 "batch when its target is already clear and no confirmation is needed. Each new observation "
                 "renumbers nodes. Re-select by role, actions and label after a refresh.\n"
-                "DRAWING — Inspect the canvas and pen first. For curves use path steps. In run_code, "
+                "DRAWING — First inspect the canvas and pen with mobile_screenshot or a batch image. "
+                "A controls-only snapshot cannot show ink. For curves use path steps. In run_code, "
                 "draw_path(d), draw_circle(cx,cy,radius), draw_ellipse(cx,cy,rx,ry), draw_rect(x,y,width,height) "
                 "and draw_polyline(points,closed=False) return step dictionaries, never await them. "
                 "Example: r = await mobile_batch(steps=[draw_circle(150,300,40),draw_path('M110 320 Q150 350 190 320')]). "
-                "Use actual canvas pixels. Check the resulting image for every requested shape before claiming success.\n"
+                "Use screenshot pixels. Return (r.get('accepted_count'), r.get('error')) as the last expression. "
+                "Inspect the image for each requested shape. Do not repeat a failed program.\n"
                 "RUN_CODE — Send JSON with a code string. Use top-level await. NEVER use next() for node "
                 "selection. It fails with TypeError in Monty. Always collect a list for EACH target, "
                 "check its length, then index it. Keep the last expression outside all branches.\n"
