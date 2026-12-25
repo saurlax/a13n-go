@@ -153,3 +153,15 @@ using [prepare-hui.sh](scripts/prepare-hui.sh). The
 fresh key on each launch.
 
 See the [a13n-go plugin specification](spec/README.md) for native modules and permissions.
+
+## Releases
+
+Publish a GitHub Release with a tag such as `v0.1.0` or `v0.2.0-rc.1`.
+The Android workflow signs and attaches the ARM64 APK. Gradle strips the
+lowercase `v` for the version name and orders version codes by major, minor,
+patch, then stage (alpha, beta, rc, final).
+
+Use major 0–209, minor and patch 0–99, and optional suffixes `-alpha.N`,
+`-beta.N` or `-rc.N` with N from 1 to 99. Omit leading zeros.
+To reproduce the version locally, run `RELEASE_TAG=v0.1.0 ./gradlew :app:assembleRelease`.
+Builds without `RELEASE_TAG` use version name `dev` and code 1.

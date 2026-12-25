@@ -3,6 +3,23 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
 
+val releaseTag = providers.environmentVariable("RELEASE_TAG").orNull
+val releaseCode = releaseTag?.let { tag ->
+    val pattern = Regex("""v(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)(?:-(alpha|beta|rc)\.([1-9][0-9]?))?""")
+    val (major, minor, patch, stage, number) = pattern.matchEntire(tag)?.destructured
+        ?: error("Expected vMAJOR.MINOR.PATCH with optional -alpha.N, -beta.N or -rc.N (minor and patch 0..99, N 1..99)")
+    require(major.toInt() <= 209) { "Release major version must be 0..209" }
+
+    // Reserve three digits for prereleases so the final APK upgrades every preview.
+    val build = when (stage) {
+        "alpha" -> number.toInt()
+        "beta" -> 100 + number.toInt()
+        "rc" -> 200 + number.toInt()
+        else -> 999
+    }
+    major.toInt() * 10_000_000 + minor.toInt() * 100_000 + patch.toInt() * 1_000 + build
+}
+
 android {
     namespace = "com.saurlax.a13ngo"
     compileSdk = 37
@@ -11,8 +28,8 @@ android {
         applicationId = "com.saurlax.a13ngo"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = releaseCode ?: 1
+        versionName = releaseTag?.removePrefix("v") ?: "dev"
         ndk { abiFilters += "arm64-v8a" }
     }
 
