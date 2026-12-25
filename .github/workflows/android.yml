@@ -6,17 +6,35 @@ on:
   pull_request:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and attach a missing APK to
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+env:
+  APK_TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
   build:
     if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-24.04
     steps:
+      - name: Check the published release before rebuilding
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$APK_TAG" == v* ]] || { echo "Expected a v-prefixed release tag"; exit 1; }
+          gh release view "$APK_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets |
+            jq -e '(.isDraft == false) and all(.assets[]; .name != "a13n-go-arm64-v8a.apk")'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.sha }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -34,12 +52,12 @@ jobs:
       - name: Lint and run unit tests
         run: ./gradlew --continue :app:lintDebug :app:testDebugUnitTest
       - name: Build ARM64 release APK
-        if: github.event_name == 'release'
+        if: env.APK_TAG != ''
         env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: ./gradlew :app:assembleRelease
+          RELEASE_TAG: ${{ env.APK_TAG }}
+        run: ./gradlew -Dorg.gradle.jvmargs=-Xmx4g :app:assembleRelease
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'release'
+        if: env.APK_TAG != ''
         with:
           name: unsigned-apk
           path: app/build/outputs/apk/release/app-release-unsigned.apk
@@ -48,7 +66,7 @@ jobs:
           retention-days: 1
 
   publish:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -75,5 +93,4 @@ jobs:
       - name: Attach APK to release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" a13n-go-arm64-v8a.apk --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$APK_TAG" a13n-go-arm64-v8a.apk --repo "$GITHUB_REPOSITORY"
