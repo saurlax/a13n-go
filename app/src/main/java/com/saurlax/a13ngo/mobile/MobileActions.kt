@@ -33,12 +33,25 @@ internal fun systemAction(key: String): Int? = when (key) {
     else -> null
 }
 
-internal data class GestureFrame(val pkg: String?, val window: Int?, val bounds: Rect, val rotation: Int) {
-    val imageSize: Size
-        get() {
-            val scale = minOf(1f, 1280f / maxOf(bounds.width(), bounds.height()))
-            return Size((bounds.width() * scale).roundToInt(), (bounds.height() * scale).roundToInt())
-        }
+internal data class GestureFrame(val pkg: String?, val window: Int?, val bounds: Rect, val rotation: Int, val screenRevision: Long) {
+    val imageSize: Size = run {
+        val scale = minOf(1f, 1280f / maxOf(bounds.width(), bounds.height()))
+        Size((bounds.width() * scale).roundToInt(), (bounds.height() * scale).roundToInt())
+    }
+
+    fun describe(result: JSONObject): JSONObject = result
+        .put("width", imageSize.width).put("height", imageSize.height)
+        .put("orientation", if (bounds.width() > bounds.height()) "landscape" else "portrait")
+        .put("rotation", rotation * 90).put("screen_revision", screenRevision)
+
+    fun pixelX(x: Int) = (x * (imageSize.width - 1f) / (bounds.width() - 1)).roundToInt()
+    fun pixelY(y: Int) = (y * (imageSize.height - 1f) / (bounds.height() - 1)).roundToInt()
+
+    fun displayPoint(x: Float, y: Float): PointF? {
+        if (x !in 0f..(imageSize.width - 1f) || y !in 0f..(imageSize.height - 1f)) return null
+        return PointF(x * (bounds.width() - 1) / (imageSize.width - 1),
+            y * (bounds.height() - 1) / (imageSize.height - 1))
+    }
 }
 
 internal class MobileGesture(
@@ -52,8 +65,7 @@ internal class MobileGesture(
     private fun point(args: JSONObject, x: String, y: String): PointF? {
         val u = args.optInt(x, -1)
         val v = args.optInt(y, -1)
-        if (u !in 0..1000 || v !in 0..1000) return null
-        return PointF(u * (frame.bounds.width() - 1) / 1000f, v * (frame.bounds.height() - 1) / 1000f)
+        return frame.displayPoint(u.toFloat(), v.toFloat())
     }
 
     private fun path(from: PointF, to: PointF? = null) = Path().apply {
@@ -62,7 +74,7 @@ internal class MobileGesture(
     }
 
     fun start(args: JSONObject, tapDuration: Long = 60) {
-        val first = point(args, "x", "y") ?: return rejected()
+        val first = point(args, "x", "y") ?: return finish("Point outside screenshot bounds")
         val kind = args.optString("kind")
         val hold = ViewConfiguration.getLongPressTimeout() + 150L
         val builder = GestureDescription.Builder()
@@ -77,7 +89,7 @@ internal class MobileGesture(
             }
             "long_press" -> stroke(first, duration = hold)
             else -> {
-                val last = point(args, "end_x", "end_y") ?: return rejected()
+                val last = point(args, "end_x", "end_y") ?: return finish("Missing or out-of-bounds endpoint")
                 if (first == last) return rejected()
                 when (kind) {
                     "swipe" -> stroke(first, last, 320)

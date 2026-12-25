@@ -31,7 +31,7 @@ internal class MobileNodes {
 
     private fun Node.bounds() = Rect().also { getBoundsInScreen(it) }
 
-    fun snapshot(root: Node, pkg: String, display: Rect? = null): JSONObject {
+    fun snapshot(root: Node, pkg: String, frame: GestureFrame? = null): JSONObject {
         clearObservation()
         val list = JSONArray()
         var remaining = 240
@@ -61,11 +61,11 @@ internal class MobileNodes {
                     .put("description", node.contentDescription?.toString()?.take(128))
                     .put("actions", actions)
                 val bounds = node.bounds()
-                if (display == null) item.put("bounds", bounds.flattenToString())
+                if (frame == null) item.put("bounds", bounds.flattenToString())
                 else {
-                    if (bounds.intersect(display)) {
-                        item.put("x", bounds.centerX() * 1000 / display.width())
-                        item.put("y", bounds.centerY() * 1000 / display.height())
+                    if (bounds.intersect(frame.bounds)) {
+                        item.put("x", frame.pixelX(bounds.centerX()))
+                        item.put("y", frame.pixelY(bounds.centerY()))
                     }
                     if (node.isFocused) item.put("focused", true)
                     if (node.isSelected) item.put("selected", true)

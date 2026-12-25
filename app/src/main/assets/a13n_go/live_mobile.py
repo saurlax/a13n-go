@@ -27,6 +27,7 @@ _open_runs: set[str] = set()
 class _Program:
     takeover: int
     interrupted: bool = False
+    screen_changed: bool = False
 
 
 _program: ContextVar[_Program | None] = ContextVar("mobile_program", default=None)
@@ -35,10 +36,14 @@ _program: ContextVar[_Program | None] = ContextVar("mobile_program", default=Non
 async def _mobile(run, method, **args):
     program = _program.get()
     if program is not None:
+        if program.screen_changed and args.get("batch"):
+            return {"error": "Display changed. End this program and replan from the latest screenshot."}
         args["takeover"] = program.takeover
     result = await request("live_mobile", run, method, **args)
     if program is not None and result.get("interrupted"):
         program.interrupted = True
+    if program is not None and result.get("screen_changed"):
+        program.screen_changed = True
     return result
 
 
@@ -136,7 +141,7 @@ class Swipe(BaseModel, extra="forbid"):
     direction: Literal["forward", "backward"]
 
 
-Coordinate = Annotated[int, Field(ge=0, le=1000)]
+Coordinate = Annotated[int, Field(ge=0)]
 
 
 class Gesture(BaseModel, extra="forbid"):
@@ -164,7 +169,8 @@ async def mobile_batch(
     controls in the same window. Observe again after scrolling or navigation. Never guess IDs.
     Use tap(x,y) for visual targets. Never put coordinates in node. Prefer swipe(x,y,end_x,end_y)
     from the screenshot. Only scroll by node if its actions include the requested direction.
-    Use normalized coordinates for every gesture: (0,0) top left, (500,500) center, (1000,1000) bottom right.
+    Use the latest screenshot pixels, origin top left. 0 <= x < width, 0 <= y < height.
+    On screen_changed discard pending coordinates and plan from the returned image.
     Tap, double_tap and long_press use x,y.
     For swipe and drag add end_x,end_y. For zoom give the two farthest finger positions.
     Consecutive coordinate taps use tap_interval_ms between starts (default 10 ms).
@@ -197,6 +203,11 @@ async def mobile_batch(
         result = await _mobile(run, method, batch=True, **args, **continuation)
         if "tap_span_ms" in result:
             progress["tap_span_ms"] = result["tap_span_ms"]
+        if result.get("screen_changed"):
+            progress["screen_changed"] = True
+            progress["accepted_count"] += count if result.get("accepted") else result.get("accepted_count", 0)
+            progress["error"] = result["error"]
+            break
         if result.get("accepted") is not True:
             progress["accepted_count"] += result.get("accepted_count", 0)
             if "candidates" in result:
@@ -209,7 +220,7 @@ async def mobile_batch(
                 progress["error"] = "Screen changed or unavailable. Inspect before continuing."
                 break
             continuation = {"continuation": result["continuation"]}
-    if "error" in progress:
+    if "error" in progress and progress["accepted_count"] < len(steps):
         accepted = progress["accepted_count"]
         progress["stopped_at"] = accepted + 1
         if accepted:
@@ -217,6 +228,8 @@ async def mobile_batch(
                 f" Stopped at step {accepted + 1}. Check the effects of earlier steps. Do not replay them."
             )
     image = None
+    if progress.get("screen_changed"):
+        observe = "both"
     if observe == "snapshot":
         snapshot = await _mobile(run, "snapshot")
         if "error" in snapshot:
@@ -311,6 +324,8 @@ class MobilePlugin(AbstractHarnessPlugin):
                 "First use mobile_batch(steps=[{'action':'open','app':'Clock'}]) with the requested name. "
                 "If lookup is needed, use mobile_list_apps and put the exact package in the package field, "
                 "e.g. {'action':'open','package':'com.android.settings'}. Never guess a package or node ID.\n"
+                "Coordinate gestures and node centers use screenshot pixels. Check width, height and rotation "
+                "after display changes. Discard stale plans when screen_revision changes. "
                 "Use the controls returned by the last tool. If an input has the type action, type by ID "
                 "without a focus tap. If focused, omit node. Include the requested next tap in the same "
                 "batch when its target is already clear and no confirmation is needed. Each new observation "

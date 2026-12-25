@@ -231,7 +231,7 @@ or text event for typing can end the 150 ms wait early. A matching text
 readback also ends the wait. Events trigger observation and do not prove
 task success. Pause and session teardown invalidate pending callbacks.
 
-Live nodes report normalized center coordinates for visible bounds
+Live nodes report screenshot pixel centers for visible bounds
 and expose focus, selection and checked state. Check the expected change
 after each batch. If a tap missed, choose a different target or switch
 between `tap(node)` and `tap(x,y)`. Recover from the current screen without
@@ -246,9 +246,19 @@ returns `screenshot_error` alongside progress. Compare the image with the
 goal before reporting success. Inspect again if the screen is still loading.
 End the batch before a sensitive commitment requiring confirmation.
 
-Gesture coordinates use the same scale on both axes, from (0, 0) at the
-top left to (1000, 1000) at the bottom right. Android maps them to the
-display independently of JPEG resolution. A gesture that starts a batch uses
+Live screenshots and standalone Live snapshots report `width`, `height`,
+`orientation` (portrait or landscape), `rotation` (degrees from natural
+orientation) and `screen_revision`. The dimensions describe the JPEG grid,
+scaled proportionally to at most 1280 pixels on its long edge. Nodes and
+gestures use this grid with (0, 0) at the top left and (width − 1, height − 1)
+at the bottom right. Android maps these endpoints to the full display.
+Coordinates outside the grid fail before dispatch.
+
+A display resize or rotation, including 180 degrees, advances the revision
+without waking the model. A stale gesture or a batch interrupted by a display
+change reports `screen_changed` and retains accepted progress. Go requests a
+fresh screenshot even for `observe="none"`. Affected code must stop and
+replan. No completed action is replayed. A gesture that starts a batch uses
 the latest screenshot. Later gestures use the display geometry checked
 after the preceding action. A changed foreground or display during a
 tap sequence interrupts it. Pause invalidates the frame. If the app exposes no accessibility root,
