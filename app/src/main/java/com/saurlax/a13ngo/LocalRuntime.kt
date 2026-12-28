@@ -15,7 +15,6 @@ class LocalRuntime(private val context: Activity) {
     enum class Stage(val label: Int, val progress: Int) {
         PREPARING(R.string.starting, 8),
         CHECKING(R.string.checking, 24),
-        INSTALLING(R.string.installing, 48),
         LAUNCHING(R.string.launching, 64),
         CONNECTING(R.string.connecting, 82),
         OPENING(R.string.opening, 94),
@@ -26,6 +25,7 @@ class LocalRuntime(private val context: Activity) {
     @Volatile private var stopped = false
     @Volatile private var process: Process? = null
 
+    internal val installer = RuntimeInstaller(context, ::withGuestDevices)
     private val mobile = MobileModule(context)
 
     fun onScreenPermission(code: Int, result: Int, data: android.content.Intent?) =
@@ -35,39 +35,12 @@ class LocalRuntime(private val context: Activity) {
 
     fun stop() {
         stopped = true
+        installer.cancel()
         mobile.shutdown()
         process?.outputStream?.close()
     }
 
-    private fun prepare(progress: (Stage) -> Unit) {
-        val id = listOf("runtime-id", "hui-id").joinToString("\n") { asset ->
-            context.assets.open(asset).bufferedReader().use { it.readText().trim() }
-        }
-        val marker = File(root, ".runtime-id")
-        if (!marker.exists() || marker.readText() != id) {
-            progress(Stage.INSTALLING)
-            // Debian contains absolute symlinks. Never follow them during cleanup.
-            if (root.exists()) Files.walk(root.toPath()).use { paths ->
-                paths.sorted(Comparator.reverseOrder()).forEach { Files.delete(it) }
-            }
-            if (!root.mkdirs()) throw IOException("Cannot create runtime")
-            // Android's asset packager expands .gz inputs and drops their suffix.
-            for (asset in listOf("rootfs.tar", "python.tar", "hui.tar")) {
-                val log = File(context.cacheDir, "tar.log")
-                val tar = ProcessBuilder("/system/bin/tar", "-xo", "--exclude=usr/bin/perl5.40.1", "-C", root.path)
-                    .redirectErrorStream(true).redirectOutput(log).start()
-                context.assets.open(asset).use { input ->
-                    tar.outputStream.use { input.copyTo(it) }
-                }
-                if (tar.waitFor() != 0) throw IOException("Extracting $asset: ${log.readText()}")
-            }
-            // Android denies tar's hard link for the versioned Perl alias.
-            Files.createSymbolicLink(File(root, "usr/bin/perl5.40.1").toPath(), File("perl").toPath())
-            val uv = File(root, "usr/local/bin/uv")
-            context.assets.open("uv").use { input -> uv.outputStream().use { input.copyTo(it) } }
-            if (!uv.setExecutable(true)) throw IOException("Cannot set uv permissions")
-            marker.writeText(id)
-        }
+    private fun prepare() {
         home.mkdirs()
         val plugin = File(home, ".a13n-harness-ui/app-plugins/a13n-go")
         val module = File(root, "python/lib/python3.13/site-packages/a13n_go")
@@ -88,9 +61,13 @@ class LocalRuntime(private val context: Activity) {
     }
 
     fun run(progress: (Stage) -> Unit, ready: (String) -> Unit) {
-        progress(Stage.CHECKING)
-        prepare(progress)
         if (stopped) return
+        prepare()
+        if (stopped) return
+        withGuestDevices { dev -> launch(dev, progress, ready) }
+    }
+
+    private fun withGuestDevices(action: (File) -> Unit) {
         val dev = Files.createTempDirectory(context.cacheDir.toPath(), "tawcroot-dev-").toFile()
         try {
             // tawcroot binds directories. Expose Android's device nodes through a guest /dev view.
@@ -104,7 +81,7 @@ class LocalRuntime(private val context: Activity) {
             )) {
                 Files.createSymbolicLink(File(dev, name).toPath(), File(target).toPath())
             }
-            launch(dev, progress, ready)
+            action(dev)
         } finally {
             dev.listFiles()?.forEach { it.delete() }
             dev.delete()

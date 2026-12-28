@@ -47,19 +47,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.saurlax.a13ngo.LocalRuntime.Stage
 import java.io.IOException
 import java.net.URI
+import okhttp3.HttpUrl
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private sealed interface Screen {
         data object Home : Screen
         data object Remote : Screen
+        data object Sources : Screen
         data class Starting(val stage: Stage) : Screen
+        data class Downloads(val progress: RuntimeProgress, val running: Boolean) : Screen
         data class StartupFailed(val details: String?) : Screen
         data class Workspace(val address: Uri, val local: Boolean) : Screen
     }
 
     private var screen: Screen by mutableStateOf(Screen.Home)
     private var runtime: LocalRuntime? = null
+    private val plan by lazy { runtimePlan() }
     private var browser: WebView? = null
     private var nativeChat = NativeChatState()
     private val shares = IncomingShares()
@@ -128,7 +132,7 @@ class MainActivity : ComponentActivity() {
                     ).safeDrawingPadding().imePadding()
                 ) {
                     when (current) {
-                        Screen.Home -> WorkspaceChooser(::startLocal) {
+                        Screen.Home -> WorkspaceChooser({ startLocal() }, { screen = Screen.Sources }) {
                             invalidLink = false
                             screen = Screen.Remote
                         }
@@ -146,13 +150,24 @@ class MainActivity : ComponentActivity() {
                                 onConnect = ::connectRemote,
                             )
                         }
+                        Screen.Sources -> {
+                            GoHeader(R.string.runtime_sources, ::goBack)
+                            RuntimeSources(plan) { goBack() }
+                        }
+                        is Screen.Downloads -> {
+                            GoHeader(R.string.runtime_title, ::goBack)
+                            RuntimeSources(current.progress.plan, current.progress, current.running, pause = {
+                                stopLocal()
+                                startLocal()
+                            }) { url -> startLocal(url, current.progress.copy(error = null)) }
+                        }
                         is Screen.Starting -> Box(Modifier.fillMaxSize()) {
                             WorkspaceStatus(current.stage.label, current.stage.progress / 100f)
                             GoHeader(R.string.local_title, ::goBack)
                         }
                         is Screen.StartupFailed -> {
                             GoHeader(R.string.local_title, ::goBack)
-                            WorkspaceStatus(R.string.local_failed, details = current.details, retry = ::startLocal)
+                            WorkspaceStatus(R.string.local_failed, details = current.details, retry = { startLocal() })
                         }
                         is Screen.Workspace -> {
                             val api = remember(current.address) { ChatApi(current.address) }
@@ -301,7 +316,7 @@ class MainActivity : ComponentActivity() {
                 remoteKey = ""
                 screen = Screen.Home
             }
-            current is Screen.Starting -> {
+            current is Screen.Starting || current is Screen.Downloads -> {
                 stopLocal()
                 screen = Screen.Home
             }
@@ -309,13 +324,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startLocal() {
+    private fun startLocal(source: HttpUrl? = null, previous: RuntimeProgress? = null) {
         if (runtime != null) return
         val local = LocalRuntime(this)
         runtime = local
-        screen = Screen.Starting(Stage.PREPARING)
+        screen = if (previous == null) Screen.Starting(Stage.PREPARING) else Screen.Downloads(previous, true)
         worker.execute {
             try {
+                val installed = local.installer.prepare(plan, source) { progress ->
+                    runOnUiThread {
+                        if (runtime === local) {
+                            val running = source != null && progress.error == null
+                            if (!running) stopLocal()
+                            screen = Screen.Downloads(progress, running)
+                        }
+                    }
+                }
+                if (!installed) return@execute
+                runOnUiThread { if (runtime === local) screen = Screen.Starting(Stage.CHECKING) }
                 local.run(
                     progress = { stage ->
                         runOnUiThread {

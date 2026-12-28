@@ -74,7 +74,7 @@ internal fun GoTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = workspaceColors, content = content)
 
 @Composable
-internal fun WorkspaceChooser(onLocal: () -> Unit, onRemote: () -> Unit) {
+internal fun WorkspaceChooser(onLocal: () -> Unit, onSources: () -> Unit, onRemote: () -> Unit) {
     WorkspaceColumn {
         Spacer(Modifier.height(36.dp))
         Box(
@@ -99,6 +99,8 @@ internal fun WorkspaceChooser(onLocal: () -> Unit, onRemote: () -> Unit) {
         WorkspaceOption(
             R.string.remote_title, R.string.remote_description, WorkspaceIcon.Remote, onRemote,
         )
+        Spacer(Modifier.height(16.dp))
+        androidx.compose.material3.TextButton(onClick = onSources) { Text(stringResource(R.string.runtime_sources)) }
     }
 }
 

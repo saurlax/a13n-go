@@ -34,8 +34,6 @@ download https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts
     48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6
 download https://releases.astral.sh/github/python-build-standalone/releases/download/20260807/cpython-3.13.15%2B20260807-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz \
     1dfc9565c26f8892a33202b5966bdf9ff45c56a57b06e8fa65fecf05030afe5b python.tar.gz
-download https://files.pythonhosted.org/packages/c4/46/ab0906c8c3b6eeaf2412ab5af6077a38930db90e2c99c1b82e066f240a81/uv-0.12.3-py3-none-manylinux_2_28_aarch64.whl \
-    248b6b282f96f98d79dddecd1b2acd1893efd84667321f26703feffff6433211 uv.whl
 
 work=$(mktemp -d "$PWD/tawc-build.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -55,10 +53,8 @@ src=$work/tawc-$tawc
 )
 "$tools/llvm-strip" "$work/libtawcroot.so"
 lib=tawcroot-jniLibs/arm64-v8a
-mkdir -p "$lib" assets/licenses
+mkdir -p "$lib" base/licenses
 mv "$work/libtawcroot.so" "$lib/libtawcroot.so"
-cp "$src/LICENSE.MIT" assets/licenses/tawcroot.txt
-rm -f assets/busybox
-cp rootfs.tar.gz python.tar.gz assets/
-unzip -p uv.whl uv-0.12.3.data/scripts/uv > assets/uv
-shasum -a 256 assets/*.tar.gz assets/uv | shasum -a 256 | cut -d' ' -f1 > assets/runtime-id
+cp "$src/LICENSE.MIT" base/licenses/tawcroot.txt
+cp rootfs.tar.gz python.tar.gz base/
+shasum -a 256 rootfs.tar.gz python.tar.gz | shasum -a 256 | cut -d' ' -f1 > base/base-id

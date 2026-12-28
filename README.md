@@ -108,8 +108,11 @@ Open **a13n Go** and choose where Harness runs.
 
 ### Run on this phone
 
-1. Tap **Run on this phone**. Go unpacks Debian, Python and Harness UI from
-   the APK. This step works offline.
+1. Tap **Run on this phone**. Debian and Python are included in the APK.
+   Choose a PyPI mirror and tap **Download and install**. Keep Go open while
+   it downloads uv, Harness and the Python libraries (about 168 MiB). Allow
+   extra space for unpacking. Go verifies each file before installation.
+   Subsequent launches reuse a matching installation offline.
 2. Under **Connect a model**, choose a provider and model, sign in or enter
    an API key, then tap **Review setup**. Check which agent and files will
    change. On a new workspace, **Allow Full Control** lets the agent run
@@ -119,6 +122,13 @@ Open **a13n Go** and choose where Harness runs.
 3. Ask the agent to run `uname -sm`, `pwd` and `python --version` to check
    the workspace. For voice control, open [Live Mobile](#live-mobile).
 
+Use **PyPI mirror** on the home screen to choose PyPI, Tsinghua TUNA,
+Alibaba Cloud, Tencent Cloud, Huawei Cloud or a custom HTTPS Simple index
+that serves HTML links to the required wheels. Pause to switch mirrors.
+Go checks completed files again and resumes partial downloads if the server
+supports byte ranges. The mirror applies only to local setup and updates,
+not to package managers you run later inside Debian.
+
 ### Connect to remote
 
 1. Tap **Connect to remote** and enter your Harness UI server’s HTTPS address
@@ -127,7 +137,8 @@ Open **a13n Go** and choose where Harness runs.
    blank for passwordless servers. See the [server guide](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/running-webui.md)
    for HTTPS setup.
 
-Commands run on the remote host. Choose **Run on this phone** to use Live
+Remote connections do not download a local runtime. Commands run on the
+remote host. Choose **Run on this phone** to use Live
 Mobile on this device.
 
 ## Running locally
@@ -160,9 +171,11 @@ runtime downloads and build [tawcroot](https://github.com/wmww/tawc/tree/a49a407
 from pinned source. [LocalRuntime](app/src/main/java/com/saurlax/a13ngo/LocalRuntime.kt)
 unpacks Debian into private app storage and uses tawcroot to bind the persistent
 home at `/root`.
-Gradle also packages Harness UI and its pinned Linux ARM64 Python dependencies
-using [prepare-hui.sh](scripts/prepare-hui.sh). The
-[launcher](app/src/main/assets/start.py) starts the bundled server with a
+[prepare-hui.sh](scripts/prepare-hui.sh) uses uv to resolve the pinned
+Linux ARM64 wheels and writes their file names, sizes and SHA-256 digests
+to `assets/wheels.txt`. The phone extracts uv from its verified wheel and
+installs the other wheels offline in a staging directory. The
+[launcher](app/src/main/assets/start.py) starts the installed server with a
 fresh key on each launch.
 
 See the [a13n-go plugin specification](spec/README.md) for native modules and permissions.
