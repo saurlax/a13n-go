@@ -196,6 +196,15 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
 
     private fun transfer(url: HttpUrl, part: Wheel, target: File, progress: (Long) -> Unit) {
         val offset = target.length()
+        if (!fetch(url, part, target, offset, progress)) {
+            // A mirror can reject a partial request even when it serves full files.
+            // Keep the prefix until a valid full response is ready to replace it.
+            checkActive()
+            fetch(url, part, target, 0, progress)
+        }
+    }
+
+    private fun fetch(url: HttpUrl, part: Wheel, target: File, offset: Long, progress: (Long) -> Unit): Boolean {
         val request = Request.Builder().url(url).header("Accept-Encoding", "identity")
         if (offset > 0) request.header("Range", "bytes=$offset-")
         val call = client.newCall(request.build())
@@ -203,11 +212,13 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
         try {
             checkActive()
             call.execute().use { response ->
-                val append = response.code == 206
-                if (append && response.header("Content-Range") != "bytes $offset-${part.size - 1}/${part.size}") {
+                if (offset > 0 && response.code == 416) return false
+                val append = response.code == 206 && offset > 0
+                if (response.code == 206 && response.header("Content-Range") != "bytes $offset-${part.size - 1}/${part.size}") {
+                    if (offset > 0) return false
                     throw IOException(context.getString(R.string.runtime_range))
                 }
-                if (!append && response.code != 200) throw IOException("HTTP ${response.code}")
+                if (response.code != 206 && response.code != 200) throw IOException("HTTP ${response.code}")
                 // A mirror that ignores Range sent a fresh 200. Never append it to a prefix.
                 var received = if (append) offset else 0L
                 val expected = part.size - received
@@ -232,6 +243,7 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
                     }
                 }
                 if (received != part.size) throw java.net.ProtocolException()
+                return true
             }
         } finally {
             active = null
@@ -279,20 +291,17 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
             put("UV_CONCURRENT_DOWNLOADS", "2")
             put("RAYON_NUM_THREADS", "2")
         }
-        val child = builder.start()
-        installProcess = child
-        try {
-            if (cancelled) child.destroyForcibly()
+        runInstaller(builder) { child ->
             if (child.waitFor() != 0) throw IOException(log.readText().takeLast(1200))
-        } finally { installProcess = null }
+        }
         Files.delete(File(staging, "wheels").toPath())
     }
 
     private fun extract(name: String) {
         val log = File(context.cacheDir, "tar.log")
-        val tar = ProcessBuilder("/system/bin/tar", "-xo", "--exclude=usr/bin/perl5.40.1", "-C", staging.path)
-            .redirectErrorStream(true).redirectOutput(log).start()
-        try {
+        val builder = ProcessBuilder("/system/bin/tar", "-xo", "--exclude=usr/bin/perl5.40.1", "-C", staging.path)
+            .redirectErrorStream(true).redirectOutput(log)
+        runInstaller(builder) { tar ->
             context.assets.open(name).use { input ->
                 tar.outputStream.use { output ->
                     val buffer = ByteArray(65536)
@@ -305,11 +314,22 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
                 }
             }
             if (tar.waitFor() != 0) throw IOException("Extracting $name: ${log.readText()}")
+        }
+    }
+
+    private fun runInstaller(builder: ProcessBuilder, run: (Process) -> Unit) {
+        checkActive()
+        val child = builder.start()
+        installProcess = child
+        try {
+            checkActive()
+            run(child)
         } finally {
-            if (tar.isAlive) {
-                tar.destroyForcibly()
-                tar.waitFor()
+            if (child.isAlive) {
+                child.destroyForcibly()
+                child.waitFor()
             }
+            installProcess = null
         }
     }
 
