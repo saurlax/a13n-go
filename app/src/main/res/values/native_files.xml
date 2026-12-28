@@ -1,0 +1,29 @@
+<resources>
+    <string name="nfiles_host">Host folders · Read only</string>
+    <string name="nfiles_thread">Chat folders · Read only</string>
+    <string name="nfiles_disabled">This host has not enabled file or Git access.</string>
+    <string name="nfiles_no_roots">This chat has no available host folders.</string>
+    <string name="nfiles_path">Absolute folder path on host</string>
+    <string name="nfiles_open">Open folder</string>
+    <string name="nfiles_refresh">Refresh</string>
+    <string name="nfiles_git">Git changes</string>
+    <string name="nfiles_folder">Folder</string>
+    <string name="nfiles_file">File</string>
+    <string name="nfiles_link">Symbolic link · Not followed</string>
+    <string name="nfiles_other">Special file · No preview</string>
+    <string name="nfiles_staged">Staged</string>
+    <string name="nfiles_unstaged">Unstaged</string>
+    <string name="nfiles_untracked">Untracked</string>
+    <string name="nfiles_no_repo">This folder is not in a Git working tree.</string>
+    <string name="nfiles_clean">No changes for the selected root on this page.</string>
+    <string name="nfiles_empty">This folder is empty.</string>
+    <string name="nfiles_previous">Previous</string>
+    <string name="nfiles_page">Page %1$d</string>
+    <string name="nfiles_next">Next</string>
+    <string name="nfiles_changed">The host content changed. Return to the list and refresh.</string>
+    <string name="nfiles_limit">Host limit exceeded. Choose a folder with at most 10,000 entries, a text file up to 512 KiB, or a Git diff up to 2 MiB.</string>
+    <string name="nfiles_large">Text previews are limited to 512 KiB.</string>
+    <string name="nfiles_binary">Binary files cannot be previewed as text.</string>
+    <string name="nfiles_empty_file">This file is empty.</string>
+    <string name="nfiles_unchanged">No differences to display.</string>
+</resources>

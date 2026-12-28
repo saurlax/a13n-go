@@ -2,6 +2,7 @@ package com.saurlax.a13ngo
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.coroutineScope
@@ -13,6 +14,37 @@ internal class NativeChatState {
     var selected by mutableStateOf<ChatThread?>(null)
         private set
     var draft by mutableStateOf("")
+    var navigationRevision by mutableIntStateOf(0)
+        private set
+    val attachments = mutableStateListOf<DraftAttachment>()
+    val hasContent get() = (draft.isNotBlank() || attachments.isNotEmpty()) && attachments.all { it.ready }
+
+    fun clearAttachments() {
+        attachments.forEach { it.dispose() }
+        attachments.clear()
+    }
+
+    fun appendShare(text: String, files: List<DraftAttachment>) {
+        if (writing || changingModel) return
+        section = null
+        if (text.isNotBlank()) draft = if (draft.isBlank()) text else "$draft\n$text"
+        attachments.addAll(files)
+        navigationRevision++
+    }
+
+    fun openNotice(thread: ChatThread) {
+        navigationRevision++
+        select(thread)
+        retry()
+    }
+
+    fun decisionsResolved(nextReceipt: String?) {
+        receipt = nextReceipt
+        operation = null
+        actionIssue = null
+        retry()
+    }
+
     var writing by mutableStateOf(false)
         private set
     var changingModel by mutableStateOf(false)
@@ -49,14 +81,17 @@ internal class NativeChatState {
     val canSend get() = selected == null || details?.let { it.canRun && !it.awaitingInput } == true
 
     fun select(thread: ChatThread?) {
+        if (writing) return
         section = null
         if (thread?.id == selected?.id && thread != null) return
+        clearAttachments()
         draft = ""
         draftModelId = null
         reset(thread)
     }
 
     fun selectHistory(row: HistoryThread?) {
+        if (writing) return
         val sameThread = selected?.id == row?.thread?.id
         select(row?.thread)
         acknowledgementFailed = false
@@ -187,9 +222,21 @@ internal class NativeChatState {
         }
     }
 
+    suspend fun retryUpload(api: ChatApi, item: DraftAttachment) {
+        val thread = selected ?: return
+        if (writing || changingModel || item !in attachments || !item.ready || item.uploadedId != null) return
+        writing = true
+        actionIssue = null
+        try {
+            item.upload(api, thread.id)
+        } finally {
+            writing = false
+        }
+    }
+
     suspend fun send(api: ChatApi) {
+        if (!hasContent || writing || running || changingModel || !canSend) return
         val text = draft.trim()
-        if (text.isEmpty() || writing || running || changingModel || !canSend) return
         writing = true
         actionIssue = null
         operation = null
@@ -199,7 +246,9 @@ internal class NativeChatState {
                     reset(it)
                     draftModelId = null
                 }
-                receipt = api.submit(thread.id, text)
+                val ids = attachments.map { it.upload(api, thread.id) ?: return@chatRequest }
+                receipt = api.submit(thread.id, text, ids)
+                clearAttachments()
                 draft = ""
             }
         } finally {

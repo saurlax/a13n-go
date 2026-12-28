@@ -149,4 +149,3 @@ private fun formatValue(value: Any?): String? = when (value) {
 }
 
 private fun JSONObject.text(key: String) = (opt(key) as? String)?.takeIf { it.isNotBlank() }
-private fun JSONArray?.objects() = if (this == null) emptyList() else List(length()) { getJSONObject(it) }

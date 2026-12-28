@@ -34,7 +34,9 @@ navigation. You can follow replies on screen or listen to them aloud.
 > sensitive content.
 
 **Start a session.** In a [local workspace](#getting-started), open **Mobile**
-from the sidebar. Pick a realtime model or add one in **Settings → Models**.
+from the sidebar. Pick a realtime model or tap **Add realtime model**.
+Choose OpenAI Realtime or Gemini Live and enter an API key or select a saved
+one. Saving selects the new model for Mobile without changing your chat model.
 Turn on **Play spoken replies** if you want audio. It defaults to off each time
 you open the page. Tap **Start Live Mobile**, enable accessibility for a13n Go
 if prompted, then return to Go and continue setup. Confirm cross-app control
@@ -82,11 +84,19 @@ Web UI. Double-tap the title area in the top row to return to native chat.
 | Task | What you can do |
 | --- | --- |
 | Choose an agent and model | Configure providers, API keys and agents in **Settings**. Use the model picker in the chat composer to switch models. |
-| Work on a project | Ask the agent to read files, edit code or run tests. Open Web UI to browse files, inspect Git changes and use the terminal on a supported host. |
-| Follow a run | Read formatted replies and image attachments in native chat. Expand a tool call to inspect its input and output. Open Web UI to answer pending questions or approve actions. |
+| Start with a project | Use the chat menu → **New chat with settings** to choose an agent, project and environment. Open **Files and changes** to preview text and inspect Git diffs. Use Web UI for the terminal on a supported host. |
+| Send attachments | Pick images or files, take a photo or paste from the clipboard. Sharing from another Android app asks you to confirm the destination. Review the draft before tapping Send. |
+| Follow a run | Expand a tool call to inspect its input and output. Answer pending questions and review individual approvals in chat. |
 | Find a conversation | Search the sidebar or group conversations by project or status. Check which runs are in progress, need attention or have finished. |
-| Manage follow-ups | Open an **Inbox** item to return to its conversation, mark it done or reopen it. Use **Plans** to check the next run, pause or resume a schedule, or open Web UI to manage it. |
+| Manage follow-ups | Open **Inbox** to read updates and mark items done. Use **Plans** to manage schedules and inspect previous runs. |
+| Check activity | In **Settings**, open **Usage** or turn on **Notifications** for the connected session. Notifications hide message content by default and stop when you leave the workspace or Android stops Go. |
 | Extend an agent | Give an agent reusable instructions with Skills or connect tools through MCP servers. See the [Harness UI tools guide](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/extensions-and-mcp.md) for setup. |
+
+**Settings** also includes workspace defaults, subscription sign-in, saved
+keys, shared links and read-only memory files. Review configuration changes
+before saving: a form edit can reformat YAML and remove comments. Use the
+source editor to keep specific formatting. Choose **Open Web UI** under
+**Advanced** for browser-only features.
 
 Swipe right on a new conversation to open the sidebar. Pull down to refresh
 a conversation, a workspace list, settings or the current Web UI page.
@@ -100,9 +110,8 @@ Open **a13n Go** and choose where Harness runs.
 
 1. Tap **Run on this phone**. Go unpacks Debian, Python and Harness UI from
    the APK. This step works offline.
-2. Tap **Open Harness setup**. In **Set up Harness**, choose **API Key**,
-   configure your provider and model, then double-tap the top title area
-   to return to native chat.
+2. Under **Connect a model**, choose a chat provider and model, enter your
+   API key and tap **Save and continue**.
 3. Ask the agent to run `uname -sm`, `pwd` and `python --version` to check
    the workspace. For voice control, open [Live Mobile](#live-mobile).
 

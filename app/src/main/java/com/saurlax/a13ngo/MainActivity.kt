@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     private var runtime: LocalRuntime? = null
     private var browser: WebView? = null
     private var nativeChat = NativeChatState()
+    private val shares = IncomingShares()
     private var webAddress: Uri? by mutableStateOf(null)
     private var webIssue: Int? by mutableStateOf(null)
     private var webLoading by mutableStateOf(false)
@@ -76,8 +77,14 @@ class MainActivity : ComponentActivity() {
     private var doubleTapAtTop = false
     private var switchOnTouchUp = false
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        shares.receive(this, intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) shares.receive(this, intent)
         val preferences = getPreferences(MODE_PRIVATE)
         appearance = NativeAppearance.entries.firstOrNull { it.name == preferences.getString("native_appearance", null) }
             ?: NativeAppearance.System
@@ -148,13 +155,36 @@ class MainActivity : ComponentActivity() {
                             WorkspaceStatus(R.string.local_failed, details = current.details, retry = ::startLocal)
                         }
                         is Screen.Workspace -> {
+                            val api = remember(current.address) { ChatApi(current.address) }
+                            val label = if (current.local) stringResource(R.string.chat_on_phone) else current.address.authority.orEmpty()
+                            var notice by remember(api) { mutableStateOf<ChatThread?>(null) }
+                            SessionNotices(api) { notice = it }
+                            val target = notice
+                            if (target != null && !nativeChat.writing && !nativeChat.changingModel) {
+                                val open = {
+                                    webAddress = null
+                                    nativeChat.openNotice(target)
+                                    notice = null
+                                }
+                                if (nativeChat.selected?.id != target.id &&
+                                    (nativeChat.draft.isNotEmpty() || nativeChat.attachments.isNotEmpty())
+                                ) {
+                                    AlertDialog(
+                                        onDismissRequest = { notice = null },
+                                        title = { Text(stringResource(R.string.workspace_discard_draft)) },
+                                        confirmButton = { TextButton(onClick = open) { Text(stringResource(R.string.inbox_open_thread)) } },
+                                        dismissButton = { TextButton(onClick = { notice = null }) { Text(stringResource(android.R.string.cancel)) } },
+                                    )
+                                } else LaunchedEffect(target) { open() }
+                            } else shares.Confirm(nativeChat, label) {
+                                // Keep the exact draft and destination shown in the confirmation.
+                                webAddress = null
+                            }
                             val web = webAddress
                             if (web == null) {
-                                val api = remember(current.address) { ChatApi(current.address) }
                                 NativeChat(
                                     api, nativeChat, current.local,
-                                    workspaceLabel = if (current.local) stringResource(R.string.chat_on_phone)
-                                        else current.address.authority.orEmpty(),
+                                    workspaceLabel = label,
                                     dark = dark,
                                     appearance = appearance,
                                     onAppearanceChange = { choice ->
@@ -253,32 +283,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun backFromCurrentScreen() {
-        val opened = scheduleWebEntry()
-        val current = browser?.url?.let(Uri::parse)
         when {
-            opened != null && current != null && current.isSameOriginAs(opened) &&
-                current.pathSegments == opened.pathSegments -> showNativeChat()
             webAddress != null && webIssue == null && browser?.canGoBack() == true -> browser?.goBack()
             webAddress != null -> showNativeChat()
             else -> goBack()
         }
-    }
-
-    private fun scheduleWebEntry(): Uri? {
-        val address = webAddress ?: return null
-        val path = address.pathSegments
-        return address.takeIf {
-            nativeChat.section == WorkspaceSection.Schedules && path.size == 2 && path[0] == "schedules"
-        }
-    }
-
-    private fun returnToNativeSchedules(view: WebView, workspace: Screen.Workspace, destination: Uri): Boolean {
-        val opened = scheduleWebEntry() ?: return false
-        if (browser !== view || screen != workspace || !destination.isSameOriginAs(opened) ||
-            destination.pathSegments != listOf("schedules")
-        ) return false
-        showNativeChat()
-        return true
     }
 
     private fun goBack() {
@@ -362,6 +371,7 @@ class MainActivity : ComponentActivity() {
         webLoading = true
         webRefreshing = false
         webAddress = null
+        nativeChat.clearAttachments()
         nativeChat = NativeChatState().apply { select(address.chatThread()) }
         screen = Screen.Workspace(address, local)
     }
@@ -398,14 +408,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                // Harness uses history.pushState for its own back link.
-                returnToNativeSchedules(view, workspace, Uri.parse(url))
-            }
-
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
-                if (request.isForMainFrame && returnToNativeSchedules(view, workspace, url)) return true
                 val outsideOrigin = !url.isSameOriginAs(origin)
                 if (outsideOrigin && request.isForMainFrame && webLoading && browser === view && screen == workspace) {
                     webIssue = R.string.workspace_redirect
@@ -454,6 +458,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        nativeChat.clearAttachments()
         stopLocal()
         super.onDestroy()
     }

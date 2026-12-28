@@ -84,7 +84,7 @@ internal fun ChatModelPicker(
         },
         dismissButton = {
             if (issue != null && models == null) TextButton(onClick = retry) { Text(stringResource(R.string.retry)) }
-            else if (models?.isEmpty() == true) TextButton(onClick = openSettings) {
+            else TextButton(onClick = openSettings) {
                 Text(stringResource(R.string.settings_models))
             }
         },

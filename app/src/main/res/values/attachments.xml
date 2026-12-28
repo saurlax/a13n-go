@@ -1,0 +1,22 @@
+<resources>
+    <string name="att_add">Add attachments or paste</string>
+    <string name="att_images">Choose photos</string>
+    <string name="att_files">Choose files</string>
+    <string name="att_camera">Take a photo</string>
+    <string name="att_paste">Paste from clipboard</string>
+    <string name="att_limits">Up to 8 files, 10 MiB each and 20 MiB total.</string>
+    <string name="att_read_failed">Cannot read this item. Choose the file again.</string>
+    <string name="att_unavailable">This action is unavailable on this device.</string>
+    <string name="att_clip_empty">No text or files to paste.</string>
+    <string name="att_choose">Open a workspace to confirm where to add the share.</string>
+    <string name="att_confirm">Add to this workspace?</string>
+    <string name="att_destination">Chat: %1$s</string>
+    <string name="att_new">New chat</string>
+    <string name="att_files_count">Files: %1$d</string>
+    <string name="att_manual">This adds to your draft only. Review it and tap Send to upload and send.</string>
+    <string name="att_add_draft">Add to draft</string>
+    <string name="att_file">Attachment</string>
+    <string name="att_uploaded">Uploaded</string>
+    <string name="att_preparing">Preparing…</string>
+    <string name="att_remove">Remove %1$s</string>
+</resources>

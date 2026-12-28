@@ -14,8 +14,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.net.Proxy
 
-private val remoteChatSocket = OkHttpClient.Builder().followRedirects(false).build()
-private val localChatSocket = remoteChatSocket.newBuilder().proxy(Proxy.NO_PROXY).build()
+internal val remoteChatSocket = OkHttpClient.Builder().followRedirects(false).build()
+internal val localChatSocket = remoteChatSocket.newBuilder().proxy(Proxy.NO_PROXY).build()
 
 internal fun chatLiveMessages(request: Request, local: Boolean, auth: String, threadId: String) =
     callbackFlow<List<ChatMessage>> {

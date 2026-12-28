@@ -1,0 +1,28 @@
+<resources>
+    <string name="notice_input">需要输入或审批</string>
+    <string name="notice_milestone">阶段进展</string>
+    <string name="notice_result">结果</string>
+    <string name="notice_count">待处理 · %1$d 条未读</string>
+    <string name="notice_read_all">全部标为已读</string>
+    <string name="notice_done_all">全部标为完成</string>
+    <string name="notice_partial">仅更新了需要你处理的事项。</string>
+    <string name="notice_reload">重新加载</string>
+    <string name="notice_read">标为已读</string>
+    <string name="notice_unread">标为未读</string>
+    <string name="notice_archived">对话已归档</string>
+    <string name="notice_bulk_scope">此操作会影响当前工作区收件箱中所有待处理的事项，包括其他页面的事项。不会代你回答问题或批准请求。</string>
+    <string name="notice_completed">对话已完成</string>
+    <string name="notice_failed">失败或未完成</string>
+    <string name="notice_schedule">定时任务结果</string>
+    <string name="notice_update">收件箱更新</string>
+    <string name="notice_hidden">打开对话查看详情。</string>
+    <string name="notice_session">通知默认关闭，仅在本次工作区会话中有效。接收通知需要保持连接，应用在后台时可能暂停接收。</string>
+    <string name="notice_enable">本次会话接收通知</string>
+    <string name="notice_channel">工作区通知</string>
+    <string name="notice_blocked">Android 已阻止工作区通知。</string>
+    <string name="notice_system">Android 通知设置</string>
+    <string name="notice_active">已连接</string>
+    <string name="notice_connecting">正在连接…</string>
+    <string name="notice_preview">显示内容预览</string>
+    <string name="notice_privacy">预览可能包含私密回复、问题或错误详情。锁屏时始终隐藏通知。</string>
+</resources>

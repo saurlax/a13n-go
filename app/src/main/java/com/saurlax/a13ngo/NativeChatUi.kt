@@ -1,7 +1,8 @@
 package com.saurlax.a13ngo
 
 import android.content.Context
-import android.net.Uri
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -138,7 +139,7 @@ internal fun NativeChat(
     val thread = state.selected
     LaunchedEffect(api, setupAttempt) {
         try {
-            chatRequest({ setupIssue = it }) { setup = api.setup() }
+            chatRequest({ setupIssue = it }) { setup = api.setup(rediscover = true) }
         } finally {
             refreshingSetup = false
         }
@@ -175,20 +176,72 @@ internal fun NativeChat(
     val openThreadInWeb = { openWeb(thread?.webPath()) }
     val openMobile: (() -> Unit)? = if (local) ({ state.section = WorkspaceSection.Mobile }) else null
     val section = state.section
+    val settingsScroll = rememberScrollState()
     BackHandler(enabled = section != null) { state.section = null }
 
     MaterialTheme(colorScheme = if (dark) chatDark else chatLight) {
+        var pages by remember(api, state.navigationRevision) { mutableStateOf(emptyList<ToolPage>()) }
+        var editor by remember(api, state.navigationRevision) { mutableStateOf<SetupMode?>(null) }
+        val openTool: (WorkspaceTool) -> Unit = { pages = pages + ToolPage(it) }
+        val mode = editor
+        if (mode != null) {
+            val close = { editor = null }
+            BackHandler(onBack = close)
+            val context = androidx.compose.ui.platform.LocalContext.current
+            Surface(Modifier.fillMaxSize()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    GoHeader(if (mode == SetupMode.Realtime) R.string.live_model else R.string.settings_models, close)
+                    Box(Modifier.widthIn(max = 640.dp).weight(1f)) {
+                        NativeSetup(api, mode) { id ->
+                            if (mode == SetupMode.Realtime) {
+                                context.getSharedPreferences("live_mobile", android.content.Context.MODE_PRIVATE)
+                                    .edit().putString("model_id", id).apply()
+                            }
+                            modelAttempt++
+                            close()
+                        }
+                    }
+                }
+            }
+            return@MaterialTheme
+        }
+        val page = pages.lastOrNull()
+        if (page != null) {
+            val back: () -> Unit = {
+                pages = pages.dropLast(1)
+                when (page.tool) {
+                    WorkspaceTool.Defaults, WorkspaceTool.Models, WorkspaceTool.Agents, WorkspaceTool.Accounts -> {
+                        refreshSetup()
+                        modelAttempt++
+                    }
+                    WorkspaceTool.Details -> state.retry()
+                    else -> Unit
+                }
+            }
+            BackHandler(onBack = back)
+            key(page) {
+                WorkspaceToolPage(api, page, back, openTool, addModel = { editor = SetupMode.Model }) {
+                    pages = emptyList()
+                    state.select(it)
+                    state.retry()
+                }
+            }
+            return@MaterialTheme
+        }
         ConversationDrawer(
             api, state, openMobile = openMobile,
-            openWeb = openWeb,
+            openPage = { pages = listOf(it) },
             swipeToOpen = section == null && thread == null && !state.writing,
         ) { openDrawer ->
             if (section != null) {
                 NativeWorkspacePage(
                     section, api, workspaceLabel, appearance, onAppearanceChange,
+                    settingsScroll = settingsScroll,
                     onBack = { state.section = null },
                     onThread = state::select,
-                    openWeb = openWeb,
+                    openWeb = openThreadInWeb,
+                    openTool = openTool,
+                    addRealtime = if (local) ({ editor = SetupMode.Realtime }) else null,
                     leave = leave,
                 )
             } else Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -204,6 +257,8 @@ internal fun NativeChat(
                             openDrawer()
                         },
                         newChat = { state.select(null) },
+                        thread = thread,
+                        openPage = { pages = listOf(it) },
                         openWeb = openThreadInWeb,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -219,9 +274,10 @@ internal fun NativeChat(
                                         OutlinedButton(onClick = refreshSetup) { Text(stringResource(R.string.retry)) }
                                         TextButton(onClick = openThreadInWeb) { Text(stringResource(R.string.chat_open_web)) }
                                     }
-                                    setupNeeded == true -> ChatLanding(R.string.chat_setup, R.string.chat_setup_hint) {
-                                        Button(onClick = { openWeb(null) }) { Text(stringResource(R.string.chat_setup_open)) }
-                                    }
+                                    setupNeeded == true -> NativeSetup(
+                                        api = api,
+                                        onComplete = { refreshSetup() },
+                                    )
                                     else -> AnimatedGoLogo(Modifier.align(Alignment.Center).size(62.dp))
                                 }
                             }
@@ -244,8 +300,10 @@ internal fun NativeChat(
                                     else -> ChatLanding(R.string.chat_welcome, R.string.chat_welcome_hint)
                                 }
                             }
-                            ChatFeedback(state, openThreadInWeb)
+                            ChatFeedback(state, api)
                             ChatComposer(
+                                state = state,
+                                api = api,
                                 draft = state.draft,
                                 onDraft = { state.draft = it },
                                 running = state.running,
@@ -280,7 +338,7 @@ internal fun NativeChat(
             retry = { modelAttempt++ },
             openSettings = {
                 showModels = false
-                openWeb("/settings/models")
+                openTool(WorkspaceTool.Models)
             },
             onChoose = { id ->
                 showModels = false
@@ -297,6 +355,8 @@ private fun ChatHeader(
     enabled: Boolean,
     showHistory: () -> Unit,
     newChat: () -> Unit,
+    thread: ChatThread?,
+    openPage: (ToolPage) -> Unit,
     openWeb: () -> Unit,
 ) {
     val switchToWeb by rememberUpdatedState(openWeb)
@@ -319,6 +379,27 @@ private fun ChatHeader(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         ChatIconButton(ChatIcon.New, R.string.chat_new, enabled, newChat)
+        Box {
+            var expanded by remember { mutableStateOf(false) }
+            val label = stringResource(R.string.workspace_actions)
+            IconButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.semantics { contentDescription = label }) {
+                Text("⋮", style = MaterialTheme.typography.headlineSmall)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                val tools = if (thread == null) listOf(WorkspaceTool.NewChat, WorkspaceTool.Files)
+                    else listOf(WorkspaceTool.Details, WorkspaceTool.Files, WorkspaceTool.Shares, WorkspaceTool.NewChat)
+                tools.forEach { tool ->
+                    DropdownMenuItem(text = { Text(stringResource(tool.title)) }, onClick = {
+                        expanded = false
+                        openPage(ToolPage(tool, if (tool == WorkspaceTool.NewChat) null else thread))
+                    })
+                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.chat_open_web)) }, onClick = {
+                    expanded = false
+                    openWeb()
+                })
+            }
+        }
     }
 }
 
@@ -393,7 +474,7 @@ private fun ChatMessages(state: NativeChatState, api: ChatApi, loadOlder: () -> 
 }
 
 @Composable
-private fun ChatFeedback(state: NativeChatState, openWeb: () -> Unit) {
+private fun ChatFeedback(state: NativeChatState, api: ChatApi) {
     val readIssue = state.readIssue
     val actionIssue = state.actionIssue
     val operation = state.operation
@@ -412,12 +493,10 @@ private fun ChatFeedback(state: NativeChatState, openWeb: () -> Unit) {
                 ChatIssueText(readIssue, Modifier.weight(1f))
                 TextButton(onClick = state::retry) { Text(stringResource(R.string.retry)) }
             }
-            actionIssue != null -> ChatIssueText(actionIssue)
-            needsInput -> {
-                Text(stringResource(R.string.chat_needs_input), Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = openWeb) { Text(stringResource(R.string.chat_open_web)) }
+            needsInput -> state.selected?.let { thread ->
+                key(thread.id) { ChatDecisions(api, thread.id, state::decisionsResolved) }
             }
+            actionIssue != null -> ChatIssueText(actionIssue)
             state.running || state.writing -> {
                 val status = stringResource(if (state.running) R.string.chat_working else R.string.chat_sending)
                 Box(Modifier.size(26.dp).semantics {
@@ -436,6 +515,8 @@ private fun ChatFeedback(state: NativeChatState, openWeb: () -> Unit) {
 
 @Composable
 private fun ChatComposer(
+    state: NativeChatState,
+    api: ChatApi,
     draft: String,
     onDraft: (String) -> Unit,
     running: Boolean,
@@ -457,6 +538,7 @@ private fun ChatComposer(
             .background(colors.surface, shape).border(1.dp, colors.outlineVariant, shape)
             .padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 4.dp),
     ) {
+        AttachmentPreviews(state, api)
         BasicTextField(
             value = draft,
             onValueChange = onDraft,
@@ -475,6 +557,7 @@ private fun ChatComposer(
             },
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            AttachmentPicker(state, enabled)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val pickerLabel = stringResource(R.string.chat_choose_model)
                 TextButton(
@@ -491,7 +574,7 @@ private fun ChatComposer(
                 }
             }
             val buttonLabel = stringResource(if (running) R.string.chat_stop else R.string.chat_send)
-            val actionEnabled = enabled && if (running) canCancel else canSend && draft.isNotBlank()
+            val actionEnabled = enabled && if (running) canCancel else canSend && state.hasContent
             IconButton(
                 onClick = if (running) cancel else send,
                 modifier = Modifier.size(48.dp).semantics { contentDescription = buttonLabel },
@@ -518,7 +601,7 @@ private fun ConversationDrawer(
     api: ChatApi,
     state: NativeChatState,
     openMobile: (() -> Unit)?,
-    openWeb: (String) -> Unit,
+    openPage: (ToolPage) -> Unit,
     swipeToOpen: Boolean,
     content: @Composable (openDrawer: () -> Unit) -> Unit,
 ) {
@@ -585,16 +668,15 @@ private fun ConversationDrawer(
                             order = order,
                             revision = revision,
                             onAction = { row, action ->
-                                val path = when (action) {
-                                    HistoryAction.Worker -> "/new?project=${Uri.encode(row.projectId.orEmpty())}" +
-                                        "&coordinator=${Uri.encode(row.thread.id)}"
-                                    HistoryAction.Share -> row.thread.webPath() + "?dialog=share"
-                                    HistoryAction.Details -> row.thread.webPath() + "?dialog=details"
+                                val tool = when (action) {
+                                    HistoryAction.Worker -> WorkspaceTool.Worker
+                                    HistoryAction.Share -> WorkspaceTool.Shares
+                                    HistoryAction.Details -> WorkspaceTool.Details
                                     else -> null
                                 }
-                                if (path != null) {
+                                if (tool != null) {
                                     close()
-                                    openWeb(path)
+                                    openPage(ToolPage(tool, row.thread))
                                 } else task = HistoryTask(row, action)
                             },
                             grouping = grouping,

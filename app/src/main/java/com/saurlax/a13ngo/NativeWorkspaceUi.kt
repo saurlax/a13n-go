@@ -2,6 +2,7 @@ package com.saurlax.a13ngo
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,16 +18,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,10 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.time.Instant
-import java.time.format.DateTimeParseException
-import java.util.Date
 
 internal enum class WorkspaceSection(@param:StringRes val label: Int) {
     Search(R.string.nav_search),
@@ -115,9 +109,12 @@ internal fun NativeWorkspacePage(
     workspaceLabel: String,
     appearance: NativeAppearance,
     onAppearanceChange: (NativeAppearance) -> Unit,
+    settingsScroll: ScrollState,
     onBack: () -> Unit,
     onThread: (ChatThread) -> Unit,
-    openWeb: (String) -> Unit,
+    openWeb: () -> Unit,
+    openTool: (WorkspaceTool) -> Unit,
+    addRealtime: (() -> Unit)?,
     leave: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -126,10 +123,10 @@ internal fun NativeWorkspacePage(
         Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().weight(1f)) {
             when (section) {
                 WorkspaceSection.Search -> WorkspaceSearch(api, onThread)
-                WorkspaceSection.Inbox -> WorkspaceInbox(api, onThread)
-                WorkspaceSection.Schedules -> WorkspaceSchedules(api, openWeb)
-                WorkspaceSection.Mobile -> NativeMobilePage(api) { openWeb("/settings/models") }
-                WorkspaceSection.Settings -> WorkspaceSettings(api, workspaceLabel, appearance, onAppearanceChange, openWeb, leave)
+                WorkspaceSection.Inbox -> NativeInbox(api, onThread)
+                WorkspaceSection.Schedules -> NativeSchedules(api, onThread)
+                WorkspaceSection.Mobile -> NativeMobilePage(api, requireNotNull(addRealtime))
+                WorkspaceSection.Settings -> WorkspaceSettings(api, workspaceLabel, appearance, onAppearanceChange, settingsScroll, openWeb, openTool, addRealtime, leave)
             }
         }
     }
@@ -171,100 +168,10 @@ private fun WorkspaceSearch(api: ChatApi, onThread: (ChatThread) -> Unit) {
     }
 }
 
-@Composable
-private fun WorkspaceInbox(api: ChatApi, onThread: (ChatThread) -> Unit) {
-    var done by remember { mutableStateOf(false) }
-    var opened by remember { mutableStateOf<InboxEntry?>(null) }
-    val scope = rememberCoroutineScope()
-    val state = remember(api, done) { WorkspaceItems { api.inbox(done, it) } }
-    LaunchedEffect(state) { state.load() }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !done, onClick = { done = false }, label = { Text(stringResource(R.string.inbox_open)) })
-            FilterChip(selected = done, onClick = { done = true }, label = { Text(stringResource(R.string.inbox_done)) })
-        }
-        WorkspaceList(state, if (done) R.string.inbox_done_empty else R.string.inbox_empty) {
-            items(state.items.distinctBy { it.id }, key = { it.id }) { entry ->
-                WorkspaceRow(
-                    entry.title,
-                    description = entry.message,
-                    emphasized = entry.unread && !done,
-                    onClick = {
-                        opened = entry
-                        if (entry.unread) scope.launch { state.mutate { api.updateInbox(entry.id, read = true) } }
-                    },
-                    action = {
-                        TextButton(
-                            enabled = !state.busy,
-                            onClick = { scope.launch { state.mutate { api.updateInbox(entry.id, !done) } } },
-                        ) {
-                            Text(stringResource(if (done) R.string.inbox_reopen else R.string.inbox_mark_done))
-                        }
-                    },
-                )
-            }
-        }
-    }
-    opened?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { opened = null },
-            title = { Text(entry.title) },
-            text = { Text(entry.message, Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) },
-            dismissButton = {
-                TextButton(onClick = { opened = null }) { Text(stringResource(R.string.inbox_close)) }
-            },
-            confirmButton = {
-                TextButton(onClick = { onThread(entry.thread) }) { Text(stringResource(R.string.inbox_open_thread)) }
-            },
-        )
-    }
-}
-
-@Composable
-private fun WorkspaceSchedules(api: ChatApi, openWeb: (String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    val state = remember(api) { WorkspaceItems(api::schedules) }
-    LaunchedEffect(state) { state.load() }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { openWeb("/schedules") }) { Text(stringResource(R.string.schedule_manage)) }
-        }
-        WorkspaceList(state, R.string.schedule_empty) {
-            items(state.items.distinctBy { it.id }, key = { it.id }) { entry ->
-                val status = when (entry.status) {
-                    "enabled" -> stringResource(R.string.schedule_enabled)
-                    "paused" -> stringResource(R.string.schedule_paused)
-                    "completed" -> stringResource(R.string.schedule_completed)
-                    else -> entry.status
-                }
-                val next = entry.nextAt?.let { stringResource(R.string.schedule_next, scheduleTime(it)) }
-                WorkspaceRow(
-                    entry.name,
-                    description = listOfNotNull(status, next, entry.prompt.takeIf(String::isNotBlank)).joinToString("\n"),
-                    onClick = { openWeb(entry.webPath()) },
-                    action = {
-                        if (entry.status == "enabled" || entry.status == "paused") {
-                            val enabled = entry.status == "enabled"
-                            TextButton(
-                                enabled = !state.busy,
-                                onClick = { scope.launch { state.mutate { api.setScheduleEnabled(entry, !enabled) } } },
-                            ) {
-                                Text(stringResource(if (enabled) R.string.schedule_pause else R.string.schedule_resume))
-                            }
-                        }
-                    },
-                )
-            }
-        }
-    }
-}
-
-private fun scheduleTime(value: String): String = try {
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date.from(Instant.parse(value)))
-} catch (_: DateTimeParseException) {
-    value
-}
+private val modelTools = listOf(WorkspaceTool.Models, WorkspaceTool.Accounts, WorkspaceTool.Agents, WorkspaceTool.Defaults)
+private val projectTools = listOf(WorkspaceTool.Projects, WorkspaceTool.Files, WorkspaceTool.Environments, WorkspaceTool.Shares)
+private val extensionTools = listOf(WorkspaceTool.Skills, WorkspaceTool.Mcp, WorkspaceTool.Memory)
+private val activityTools = listOf(WorkspaceTool.Usage, WorkspaceTool.Notifications)
 
 @Composable
 private fun WorkspaceSettings(
@@ -272,7 +179,10 @@ private fun WorkspaceSettings(
     workspaceLabel: String,
     appearance: NativeAppearance,
     onAppearanceChange: (NativeAppearance) -> Unit,
-    openWeb: (String) -> Unit,
+    settingsScroll: ScrollState,
+    openWeb: () -> Unit,
+    openTool: (WorkspaceTool) -> Unit,
+    addRealtime: (() -> Unit)?,
     leave: () -> Unit,
 ) {
     var version by remember(api) { mutableStateOf<String?>(null) }
@@ -293,7 +203,17 @@ private fun WorkspaceSettings(
         onRefresh = { if (!checkingVersion) refreshVersion++ },
         modifier = Modifier.fillMaxSize(),
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(settingsScroll).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(workspaceLabel, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium)
+            version?.let {
+                Text(stringResource(R.string.settings_version, it), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
+            versionIssue?.let { ChatIssueText(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+            SettingsGroup(R.string.workspace_connections, modelTools, openTool, addRealtime)
+            SettingsGroup(R.string.settings_workspace, projectTools, openTool)
+            SettingsGroup(R.string.workspace_extensions, extensionTools, openTool)
+            SettingsGroup(R.string.workspace_activity, activityTools, openTool)
             SettingsHeading(R.string.settings_appearance)
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.selectableGroup()) {
@@ -311,41 +231,38 @@ private fun WorkspaceSettings(
                     }
                 }
             }
-            SettingsHeading(R.string.settings_workspace)
-            Text(workspaceLabel, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyLarge)
-            version?.let {
-                Text(stringResource(R.string.settings_version, it), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-            versionIssue?.let { ChatIssueText(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
+            SettingsHeading(R.string.workspace_advanced)
+            SettingsLink(R.string.chat_open_web, openWeb)
             TextButton(onClick = leave) { Text(stringResource(R.string.chat_leave)) }
-            SettingsHeading(R.string.settings_harness_web)
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Column {
-                    harnessSettings.forEachIndexed { index, (label, path) ->
-                        if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        Row(
-                            Modifier.fillMaxWidth().clickable { openWeb(path) }.padding(horizontal = 16.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            ShortcutGlyph(ShortcutIcon.Chevron)
-                        }
-                    }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(@StringRes title: Int, tools: List<WorkspaceTool>, open: (WorkspaceTool) -> Unit, addRealtime: (() -> Unit)? = null) {
+    SettingsHeading(title)
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+        Column {
+            tools.forEachIndexed { index, tool ->
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                SettingsLink(tool.title) { open(tool) }
+                if (tool == WorkspaceTool.Models && addRealtime != null) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsLink(R.string.live_add, addRealtime)
                 }
             }
         }
     }
 }
 
-private val harnessSettings = listOf(
-    R.string.settings_models to "/settings/models",
-    R.string.settings_agents to "/settings/agents",
-    R.string.settings_projects to "/projects",
-    R.string.settings_accounts to "/settings/accounts",
-    R.string.settings_environments to "/settings/environments",
-    R.string.settings_notifications to "/settings/notifications",
-)
+@Composable
+private fun SettingsLink(@StringRes label: Int, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        ShortcutGlyph(ShortcutIcon.Chevron)
+    }
+}
 
 @Composable
 private fun SettingsHeading(@StringRes title: Int) {

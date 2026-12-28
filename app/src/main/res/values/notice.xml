@@ -1,0 +1,28 @@
+<resources>
+    <string name="notice_input">Input or approval needed</string>
+    <string name="notice_milestone">Milestone</string>
+    <string name="notice_result">Result</string>
+    <string name="notice_count">Open · %1$d unread</string>
+    <string name="notice_read_all">Mark all read</string>
+    <string name="notice_done_all">Mark all done</string>
+    <string name="notice_partial">Only the items needing your attention were updated.</string>
+    <string name="notice_reload">Reload</string>
+    <string name="notice_read">Mark read</string>
+    <string name="notice_unread">Mark unread</string>
+    <string name="notice_archived">Archived conversation</string>
+    <string name="notice_bulk_scope">This affects all open inbox items in this workspace, including items on other pages. It does not answer questions or approve requests.</string>
+    <string name="notice_completed">Conversation complete</string>
+    <string name="notice_failed">Failed or incomplete</string>
+    <string name="notice_schedule">Scheduled result</string>
+    <string name="notice_update">Inbox update</string>
+    <string name="notice_hidden">Open the conversation to view details.</string>
+    <string name="notice_session">Alerts are off by default and last only for this workspace session. Delivery requires a live connection and may pause in the background.</string>
+    <string name="notice_enable">Notify me this session</string>
+    <string name="notice_channel">Workspace alerts</string>
+    <string name="notice_blocked">Android is blocking workspace alerts.</string>
+    <string name="notice_system">Android notification settings</string>
+    <string name="notice_active">Connected</string>
+    <string name="notice_connecting">Connecting…</string>
+    <string name="notice_preview">Show content previews</string>
+    <string name="notice_privacy">Previews may include private replies, questions or error details. Alerts stay hidden on the lock screen.</string>
+</resources>

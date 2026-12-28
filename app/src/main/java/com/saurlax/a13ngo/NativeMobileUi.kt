@@ -150,7 +150,9 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
             } else if (!loading && models?.isEmpty() == true) {
                 Text(stringResource(R.string.live_models_empty), textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = openModels) { Text(stringResource(R.string.settings_models)) }
+            }
+            if (canEdit && models != null) {
+                TextButton(onClick = openModels) { Text(stringResource(R.string.live_add)) }
             }
             issue?.let {
                 ChatIssueText(it)

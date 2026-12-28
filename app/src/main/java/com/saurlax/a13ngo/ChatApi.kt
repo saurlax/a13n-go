@@ -69,25 +69,6 @@ internal data class HistoryThread(
 
 internal data class MobileModel(val id: String, val name: String)
 
-internal data class InboxEntry(
-    val id: String,
-    val thread: ChatThread,
-    val title: String,
-    val message: String,
-    val unread: Boolean,
-)
-
-internal data class ScheduleEntry(
-    val id: String,
-    val name: String,
-    val prompt: String,
-    val nextAt: String?,
-    val status: String,
-    val version: Int,
-) {
-    fun webPath(): String = "/schedules/${Uri.encode(id)}"
-}
-
 internal data class WorkspacePage<T>(val items: List<T>, val next: String?)
 
 internal data class ChatTranscript(val messages: List<ChatMessage>, val older: String?, val completionVersion: Long)
@@ -126,14 +107,36 @@ internal data class ChatOperation(val status: String, val failure: String?) {
 internal class ChatRequestException(val status: Int? = null) : IOException()
 
 internal class ChatApi(address: Uri) {
-    private val origin = address.buildUpon().encodedPath("").clearQuery().fragment(null).build().toString()
+    val origin = address.buildUpon().encodedPath("").clearQuery().fragment(null).build().toString()
     private val local = address.scheme == "http"
     private val key = address.buildUpon().encodedQuery(address.encodedFragment).fragment(null).build()
         .getQueryParameter("api_key")
 
-    suspend fun setup(): ChatSetup {
-        val data = request("/api/setup")
+    suspend fun setup(rediscover: Boolean = false): ChatSetup {
+        val path = if (rediscover) "/api/setup?rediscover=true" else "/api/setup"
+        val data = request(path)
         return ChatSetup(data.getBoolean("needed"), data.optionalString("default_agent"))
+    }
+
+    /** Raw setup/model responses are intentionally retained: the server owns provider schemas. */
+    suspend fun modelChoices(): JSONObject = request("/api/models/choices")
+
+    suspend fun modelOptions(options: JSONObject): JSONObject = request("/api/models/options", options)
+
+    suspend fun prepareModel(options: JSONObject): JSONObject = request("/api/models/prepare", options)
+
+    suspend fun setupPreview(options: JSONObject): JSONObject = request("/api/setup/preview", options)
+
+    suspend fun applySetup(options: JSONObject): JSONObject = request("/api/setup/apply", options)
+
+    suspend fun authKeys(): JSONArray = JSONArray(response("/api/auth/keys", null, "GET"))
+
+    suspend fun updateAuthKey(reference: String, secret: String): JSONObject = request(
+        "/api/auth/keys", JSONObject().put("credential_ref", reference).put("key", secret), method = "PUT",
+    )
+
+    suspend fun deleteAuthKey(reference: String) {
+        response("/api/auth/keys/${Uri.encode(reference)}", null, "DELETE")
     }
 
     suspend fun chatModels(): ChatModelCatalog {
@@ -263,55 +266,11 @@ internal class ChatApi(address: Uri) {
 
     suspend fun version(): String = request("/api/status").getString("version")
 
-    suspend fun inbox(done: Boolean, cursor: String?): WorkspacePage<InboxEntry> {
-        val state = if (done) "done" else "open"
-        val before = cursor?.let { "&before=${Uri.encode(it)}" }.orEmpty()
-        val page = request("/api/inbox?state=$state&limit=30$before")
-        return WorkspacePage(
-            page.getJSONArray("items").objects().map { item ->
-                InboxEntry(
-                    id = item.getString("item_id"),
-                    thread = ChatThread(item.getString("thread_id"), item.optionalString("thread_title")),
-                    title = item.getString("title"),
-                    message = item.getString("message"),
-                    unread = item.isNull("read_at"),
-                )
-            },
-            page.optionalString("next_cursor"),
-        )
-    }
-
     suspend fun updateInbox(id: String, done: Boolean? = null, read: Boolean? = null) {
         val changes = JSONObject()
         if (done != null) changes.put("done", done)
         if (read != null) changes.put("read", read)
         request("/api/inbox/${Uri.encode(id)}", changes, method = "PATCH")
-    }
-
-    suspend fun schedules(cursor: String?): WorkspacePage<ScheduleEntry> {
-        val page = request("/api/schedules?limit=30" + cursor.query())
-        return WorkspacePage(
-            page.getJSONArray("items").objects().map { item ->
-                ScheduleEntry(
-                    id = item.getString("schedule_id"),
-                    name = item.getString("name"),
-                    prompt = item.getString("prompt"),
-                    nextAt = item.optionalString("next_at"),
-                    status = item.getString("status"),
-                    version = item.getInt("version"),
-                )
-            },
-            page.optionalString("next_cursor"),
-        )
-    }
-
-    suspend fun setScheduleEnabled(schedule: ScheduleEntry, enabled: Boolean) {
-        val status = if (enabled) "enabled" else "paused"
-        request(
-            "/api/schedules/${Uri.encode(schedule.id)}",
-            JSONObject().put("status", status).put("expected_version", schedule.version),
-            method = "PATCH",
-        )
     }
 
     suspend fun create(modelId: String? = null): ChatThread {
@@ -366,9 +325,12 @@ internal class ChatApi(address: Uri) {
         )
     }
 
-    suspend fun submit(id: String, text: String): String =
-        request("${threadPath(id)}/submit", JSONObject().put("parts", JSONArray().put(text)))
-            .getString("receipt_id")
+    suspend fun submit(id: String, text: String, attachments: List<String>): String {
+        val parts = JSONArray()
+        if (text.isNotEmpty()) parts.put(text)
+        attachments.forEach { parts.put(JSONObject().put("attachment_id", it)) }
+        return request("${threadPath(id)}/submit", JSONObject().put("parts", parts)).getString("receipt_id")
+    }
 
     suspend fun operation(receipt: String): ChatOperation {
         val data = request(operationPath(receipt))
@@ -410,13 +372,13 @@ internal class ChatApi(address: Uri) {
         }
     }
 
-    private suspend fun request(
+    suspend fun request(
         path: String,
         body: JSONObject? = null,
         method: String = if (body == null) "GET" else "POST",
     ): JSONObject = JSONObject(response(path, body, method))
 
-    private suspend fun response(path: String, body: JSONObject?, method: String): String = withContext(Dispatchers.IO) {
+    suspend fun response(path: String, body: JSONObject?, method: String): String = withContext(Dispatchers.IO) {
         connection(path, method, "application/json", write = { connection ->
             if (body != null) {
                 connection.doOutput = true
@@ -426,7 +388,7 @@ internal class ChatApi(address: Uri) {
         }) { connection -> connection.inputStream.bufferedReader().use { it.readText() } }
     }
 
-    private fun <T> connection(
+    fun <T> connection(
         path: String,
         method: String,
         accept: String,
@@ -460,11 +422,6 @@ internal class ChatApi(address: Uri) {
             modelId = optionalString("default_model_id"),
         )
     }
-
-    private fun JSONObject.thread() = ChatThread(
-        getString("thread_id"),
-        optionalString("title") ?: optJSONObject("excerpt")?.optionalString("first_input"),
-    )
 
     private fun JSONObject.historyThread(): HistoryThread {
         val thread = getJSONObject("thread")
@@ -534,12 +491,20 @@ internal class ChatApi(address: Uri) {
 
     private fun String?.query() = this?.let { "&cursor=${Uri.encode(it)}" }.orEmpty()
 
-    private fun JSONObject.optionalString(name: String): String? =
-        if (isNull(name)) null else getString(name).takeIf { it.isNotBlank() }
-
-    private fun JSONArray?.objects(): List<JSONObject> =
-        if (this == null) emptyList() else List(length()) { getJSONObject(it) }
 }
+
+private fun JSONObject.optionalString(name: String): String? =
+    if (isNull(name)) null else getString(name).takeIf { it.isNotBlank() }
+
+internal fun JSONObject.thread() = ChatThread(
+    getString("thread_id"),
+    optionalString("title") ?: optJSONObject("excerpt")?.optionalString("first_input"),
+)
+
+internal fun JSONArray?.objects(): List<JSONObject> =
+    if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+
+internal fun JSONArray.strings() = List(length()) { getString(it) }
 
 internal data class ChatIssue(val label: Int, val status: Int? = null)
 

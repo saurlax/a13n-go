@@ -1,0 +1,25 @@
+<resources>
+    <string name="decisions_review">查看待处理请求</string>
+    <string name="decisions_expired">已超时</string>
+    <string name="decisions_remaining">剩余 %1$d:%2$02d</string>
+    <string name="decisions_extend">延长时间</string>
+    <string name="decisions_ready">已完成 %1$d 项，共 %2$d 项</string>
+    <string name="decisions_later">稍后处理</string>
+    <string name="decisions_send">提交回复</string>
+    <string name="decisions_metadata_missing">服务器省略了请求详情。</string>
+    <string name="decisions_metadata">请求详情</string>
+    <string name="decisions_general">统一回复（可不逐题作答）</string>
+    <string name="decisions_missing">服务器省略了工具参数，无法批准此次调用。</string>
+    <string name="decisions_arguments">工具参数</string>
+    <string name="decisions_approve">仅批准此次调用</string>
+    <string name="decisions_edit">修改参数后批准</string>
+    <string name="decisions_result">提供工具结果</string>
+    <string name="decisions_deny">拒绝此次调用</string>
+    <string name="decisions_object">替换参数（JSON 对象）</string>
+    <string name="decisions_json">结果（JSON 值）</string>
+    <string name="decisions_optional_reason">拒绝原因（可选）</string>
+    <string name="decisions_reason">拒绝原因（必填）</string>
+    <string name="decisions_multi">请选择一项或多项，也可以自行填写答案。</string>
+    <string name="decisions_single">请选择一项，也可以自行填写答案。</string>
+    <string name="decisions_other">自行填写答案</string>
+</resources>

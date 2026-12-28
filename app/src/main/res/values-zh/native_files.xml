@@ -1,0 +1,29 @@
+<resources>
+    <string name="nfiles_host">主机文件夹 · 只读</string>
+    <string name="nfiles_thread">会话文件夹 · 只读</string>
+    <string name="nfiles_disabled">此主机未开启文件或 Git 访问。</string>
+    <string name="nfiles_no_roots">此会话没有可用的主机文件夹。</string>
+    <string name="nfiles_path">主机文件夹的绝对路径</string>
+    <string name="nfiles_open">打开文件夹</string>
+    <string name="nfiles_refresh">刷新</string>
+    <string name="nfiles_git">Git 更改</string>
+    <string name="nfiles_folder">文件夹</string>
+    <string name="nfiles_file">文件</string>
+    <string name="nfiles_link">符号链接 · 不跟随</string>
+    <string name="nfiles_other">特殊文件 · 无法预览</string>
+    <string name="nfiles_staged">已暂存</string>
+    <string name="nfiles_unstaged">未暂存</string>
+    <string name="nfiles_untracked">未跟踪</string>
+    <string name="nfiles_no_repo">此文件夹不在 Git 工作树中。</string>
+    <string name="nfiles_clean">此页没有所选根目录下的更改。</string>
+    <string name="nfiles_empty">文件夹为空。</string>
+    <string name="nfiles_previous">上一页</string>
+    <string name="nfiles_page">第 %1$d 页</string>
+    <string name="nfiles_next">下一页</string>
+    <string name="nfiles_changed">主机内容已变化，请返回列表并刷新。</string>
+    <string name="nfiles_limit">已超出主机限制。请选择不超过 10,000 项的文件夹、512 KiB 以内的文本文件或 2 MiB 以内的 Git 差异。</string>
+    <string name="nfiles_large">仅支持预览不超过 512 KiB 的文本。</string>
+    <string name="nfiles_binary">二进制文件无法以文本形式预览。</string>
+    <string name="nfiles_empty_file">文件为空。</string>
+    <string name="nfiles_unchanged">没有可显示的差异。</string>
+</resources>
