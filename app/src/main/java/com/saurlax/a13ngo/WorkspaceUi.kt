@@ -60,9 +60,9 @@ private val workspaceColors = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = Color(0xFFEAE7FF),
     onPrimaryContainer = Color(0xFF302585),
-    background = Color(0xFFFAF9FE),
+    background = Color.White,
     onBackground = Color(0xFF1D1B27),
-    surface = Color(0xFFFFFBFF),
+    surface = Color.White,
     onSurface = Color(0xFF1D1B27),
     surfaceVariant = Color(0xFFEFEDF6),
     onSurfaceVariant = Color(0xFF575266),
@@ -74,7 +74,7 @@ internal fun GoTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = workspaceColors, content = content)
 
 @Composable
-internal fun WorkspaceChooser(onLocal: () -> Unit, onSources: () -> Unit, onRemote: () -> Unit) {
+internal fun WorkspaceChooser(onLocal: () -> Unit, onRemote: () -> Unit) {
     WorkspaceColumn {
         Spacer(Modifier.height(36.dp))
         Box(
@@ -99,8 +99,6 @@ internal fun WorkspaceChooser(onLocal: () -> Unit, onSources: () -> Unit, onRemo
         WorkspaceOption(
             R.string.remote_title, R.string.remote_description, WorkspaceIcon.Remote, onRemote,
         )
-        Spacer(Modifier.height(16.dp))
-        androidx.compose.material3.TextButton(onClick = onSources) { Text(stringResource(R.string.runtime_sources)) }
     }
 }
 

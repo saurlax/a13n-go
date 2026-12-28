@@ -121,8 +121,6 @@ internal class ChatApi(address: Uri) {
     /** Raw setup/model responses are intentionally retained: the server owns provider schemas. */
     suspend fun modelChoices(): JSONObject = request("/api/models/choices")
 
-    suspend fun modelOptions(options: JSONObject): JSONObject = request("/api/models/options", options)
-
     suspend fun prepareModel(options: JSONObject): JSONObject = request("/api/models/prepare", options)
 
     suspend fun setupPreview(options: JSONObject): JSONObject = request("/api/setup/preview", options)

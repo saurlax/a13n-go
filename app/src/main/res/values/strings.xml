@@ -3,12 +3,11 @@
     <string name="retry">Retry</string>
     <string name="workspace_choose">Choose where Harness runs.</string>
     <string name="local_title">Run on this phone</string>
-    <string name="local_description">Debian and Python are included. Download packages on first use.</string>
+    <string name="local_description">Set up a Linux workspace and use Live Mobile.</string>
     <string name="runtime_title">Local runtime</string>
     <string name="runtime_ready">Runtime download</string>
     <string name="runtime_hint">Keep Go open. Each download is checked against the APK before installation.</string>
     <string name="runtime_sources">PyPI mirror</string>
-    <string name="runtime_source_hint">Select a source for uv and the Python libraries (%1$d). Switching mirrors keeps your downloads.</string>
     <string name="runtime_official">PyPI (official)</string>
     <string name="runtime_tuna">Tsinghua University · TUNA</string>
     <string name="runtime_aliyun">Alibaba Cloud</string>
@@ -17,9 +16,7 @@
     <string name="runtime_custom">Custom mirror</string>
     <string name="runtime_url">PyPI index URL</string>
     <string name="runtime_invalid">Use an HTTPS URL without credentials, query or fragment.</string>
-    <string name="runtime_files">Use the HTML Simple API address, usually ending in /simple/.</string>
     <string name="runtime_missing">This mirror does not list the required wheel. Select another mirror.</string>
-    <string name="runtime_included">Included in the APK: Debian 13 and Python 3.13</string>
     <string name="runtime_failed">Installation interrupted</string>
     <string name="runtime_range">Invalid partial download. Try another mirror.</string>
     <string name="runtime_mismatch">The file does not match this APK. Retry or switch mirrors.</string>
@@ -28,7 +25,6 @@
     <string name="runtime_resume">Resume download</string>
     <string name="runtime_verify">Verify and install</string>
     <string name="runtime_download">Download and install</string>
-    <string name="runtime_save">Save source</string>
     <string name="runtime_sizes">%1$.1f / %2$.1f MiB</string>
     <string name="runtime_debian">Debian system</string>
     <string name="runtime_python">Python interpreter</string>
@@ -294,7 +290,6 @@
     <string name="key_format">Use a unique name like key-work, with lowercase letters, digits and hyphens.</string>
     <string name="account_device">Device code</string>
     <string name="account_discover">Discover account models</string>
-    <string name="account_presets">Model presets</string>
     <string name="account_native_keys">API keys</string>
     <string name="account_native_no_keys">No saved keys.</string>
     <string name="account_native_key_reference">Key name</string>

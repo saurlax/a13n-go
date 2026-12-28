@@ -54,7 +54,6 @@ class MainActivity : ComponentActivity() {
     private sealed interface Screen {
         data object Home : Screen
         data object Remote : Screen
-        data object Sources : Screen
         data class Starting(val stage: Stage) : Screen
         data class Downloads(val progress: RuntimeProgress, val running: Boolean) : Screen
         data class StartupFailed(val details: String?) : Screen
@@ -132,7 +131,7 @@ class MainActivity : ComponentActivity() {
                     ).safeDrawingPadding().imePadding()
                 ) {
                     when (current) {
-                        Screen.Home -> WorkspaceChooser({ startLocal() }, { screen = Screen.Sources }) {
+                        Screen.Home -> WorkspaceChooser({ startLocal() }) {
                             invalidLink = false
                             screen = Screen.Remote
                         }
@@ -150,13 +149,9 @@ class MainActivity : ComponentActivity() {
                                 onConnect = ::connectRemote,
                             )
                         }
-                        Screen.Sources -> {
-                            GoHeader(R.string.runtime_sources, ::goBack)
-                            RuntimeSources(plan) { goBack() }
-                        }
                         is Screen.Downloads -> {
                             GoHeader(R.string.runtime_title, ::goBack)
-                            RuntimeSources(current.progress.plan, current.progress, current.running, pause = {
+                            RuntimeSources(current.progress, current.running, pause = {
                                 stopLocal()
                                 startLocal()
                             }) { url -> startLocal(url, current.progress.copy(error = null)) }

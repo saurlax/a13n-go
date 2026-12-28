@@ -122,7 +122,7 @@ Open **a13n Go** and choose where Harness runs.
 3. Ask the agent to run `uname -sm`, `pwd` and `python --version` to check
    the workspace. For voice control, open [Live Mobile](#live-mobile).
 
-Use **PyPI mirror** on the home screen to choose PyPI, Tsinghua TUNA,
+Under **PyPI mirror** on the local download screen, choose PyPI, Tsinghua TUNA,
 Alibaba Cloud, Tencent Cloud, Huawei Cloud or a custom HTTPS Simple index
 that serves HTML links to the required wheels. Pause to switch mirrors.
 Go checks completed files again and resumes partial downloads if the server

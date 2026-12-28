@@ -303,26 +303,6 @@ private fun ModelFields(api: ChatApi, mode: SetupMode, provider: Connection, key
             label = { Text(stringResource(R.string.native_setup_api_key)) }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
     }
-    var preset by remember(id, endpoint) { mutableStateOf<String?>(null) }
-    var presets by remember(id, endpoint) { mutableStateOf(emptyMap<String, String>()) }
-    if (!live && editable && id.isNotBlank() && !invalid) {
-        if (presets.isEmpty()) {
-            TextButton(onClick = {
-                runRequest {
-                    val query = JSONObject().put("connection", provider.id).put("model_id", id)
-                    if (endpoint.isNotBlank()) query.put("base_url", endpoint.trim())
-                    val options = api.modelOptions(query).getJSONArray("presets")
-                    presets = buildMap {
-                        for (index in 0 until options.length()) {
-                            val option = options.getJSONObject(index)
-                            put(option.getString("value"), option.getString("label"))
-                        }
-                    }
-                }
-            }) { Text(stringResource(R.string.account_presets)) }
-        } else SetupSelect(stringResource(R.string.account_presets), presets.keys.toList(), preset ?: presets.keys.first(),
-            true, { presets.getValue(it) }) { preset = it }
-    }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (!busy && !published) savedKey?.let { Text(stringResource(R.string.setup_key_saved, it)) }
     issue?.let { ChatIssueText(it) }
@@ -369,7 +349,6 @@ private fun ModelFields(api: ChatApi, mode: SetupMode, provider: Connection, key
         runRequest {
             if (published) return@runRequest finish()
             val request = JSONObject().put("connection", provider.id).put("model_id", id)
-            preset?.let { request.put("preset", it) }
             if (endpoint.isNotBlank()) request.put("base_url", endpoint.trim())
             if (provider.apiKey) request.put("authentication", JSONObject().put("kind", "api_key")
                 .put("credential_ref", reference.ifEmpty { newRef }))
