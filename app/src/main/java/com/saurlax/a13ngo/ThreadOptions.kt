@@ -449,7 +449,9 @@ private fun OptionsForm(api: ChatApi, catalog: Catalog, owner: ChatThread?, onTh
             lastPreview = preview
         }
     }
-    val config = existing ?: preview ?: lastPreview.takeIf { previewIssue == null }
+    // Keep the last valid preview visible after a rejected edit so resource fields remain editable.
+    // The create action below still requires a fresh, successful preview.
+    val config = existing ?: preview ?: lastPreview
     val dirty = changes.isNotEmpty()
     val actions = !dirty && !saving
     fun runAction(block: suspend () -> Unit) {
@@ -602,7 +604,7 @@ private fun OptionsForm(api: ChatApi, catalog: Catalog, owner: ChatThread?, onTh
         if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (creating || dirty) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (dirty) TextButton(enabled = !saving, onClick = { changes = emptyMap(); issue = null }) { Text(stringResource(R.string.thopt_reset)) }
-            Button(modifier = Modifier.weight(1f), enabled = !saving && !requiresHost && (preview != null || existing != null) && (!creating || !coordinator || projectAvailable), onClick = {
+            Button(modifier = Modifier.weight(1f), enabled = !saving && !requiresHost && (preview != null && previewIssue == null || existing != null) && (!creating || !coordinator || projectAvailable), onClick = {
                 if (creating) {
                     val body = JSONObject().put("defaults", patch).put("coordinator", coordinator)
                     owner?.let { body.put("coordinator_thread_id", it.id) }

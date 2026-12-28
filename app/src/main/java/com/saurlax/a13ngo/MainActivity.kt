@@ -160,15 +160,13 @@ class MainActivity : ComponentActivity() {
                             var notice by remember(api) { mutableStateOf<ChatThread?>(null) }
                             SessionNotices(api) { notice = it }
                             val target = notice
-                            if (target != null && !nativeChat.writing && !nativeChat.changingModel) {
+                            if (target != null && !nativeChat.writing && !nativeChat.changingModel && !nativeChat.publishingSetup) {
                                 val open = {
                                     webAddress = null
                                     nativeChat.openNotice(target)
                                     notice = null
                                 }
-                                if (nativeChat.selected?.id != target.id &&
-                                    (nativeChat.draft.isNotEmpty() || nativeChat.attachments.isNotEmpty())
-                                ) {
+                                if (nativeChat.selected?.id != target.id && nativeChat.hasDraft) {
                                     AlertDialog(
                                         onDismissRequest = { notice = null },
                                         title = { Text(stringResource(R.string.workspace_discard_draft)) },
@@ -176,9 +174,12 @@ class MainActivity : ComponentActivity() {
                                         dismissButton = { TextButton(onClick = { notice = null }) { Text(stringResource(android.R.string.cancel)) } },
                                     )
                                 } else LaunchedEffect(target) { open() }
-                            } else shares.Confirm(nativeChat, label) {
-                                // Keep the exact draft and destination shown in the confirmation.
-                                webAddress = null
+                            } else if (!nativeChat.publishingSetup) shares.Confirm(nativeChat, label) {
+                                // Reset stale reads without adopting a different thread from the browser.
+                                if (webAddress != null) {
+                                    nativeChat.returnFromWeb()
+                                    webAddress = null
+                                }
                             }
                             val web = webAddress
                             if (web == null) {

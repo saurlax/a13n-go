@@ -1,0 +1,14 @@
+<resources>
+    <string name="setup_review_project">默认项目（%1$s）中的新会话将使用智能体 %2$s 和环境 %3$s。项目设置优先于工作区默认值。</string>
+    <string name="setup_review_title">查看设置变更</string>
+    <string name="setup_review_agent">将 %1$s 设为默认智能体，并连接到 %2$s。若该智能体已配置模型，原模型将被替换。</string>
+    <string name="setup_review_replaces">原默认智能体：%1$s</string>
+    <string name="setup_review_fresh">新工作区将启用完全控制、内置子智能体和标准工作区设置。使用 Codex 订阅时还会启用实时对话和听写。</string>
+    <string name="setup_review_existing">保留当前环境（%1$s）和子智能体选择。Harness 将为工具、命令审查、记忆、上下文压缩和显示补齐缺少的默认设置。</string>
+    <string name="setup_review_access">完全控制允许智能体以主机账户的权限执行命令、访问文件和网络，不受沙盒隔离。</string>
+    <string name="setup_review_key">新的 API 密钥将在应用设置前保存，即使设置失败也会保留。</string>
+    <string name="setup_review_files">将写入以下文件：\n%1$s</string>
+    <string name="setup_review_allow">允许完全控制</string>
+    <string name="setup_review_changed">工作区已变更，请重新查看设置后再保存。</string>
+    <string name="setup_key_saved">API 密钥已保存为 %1$s。重试时可直接使用，也可在账户中管理。</string>
+</resources>

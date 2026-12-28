@@ -45,6 +45,7 @@
     <string name="cr_oauth">OAuth registration and scope</string>
     <string name="cr_command">Executable or path</string>
     <string name="cr_args">Arguments</string>
+    <string name="cr_argument">Argument %1$d</string>
     <string name="cr_variables">Environment variables</string>
     <string name="cr_roots_access">Expose roots</string>
     <string name="cr_on_error">On error</string>

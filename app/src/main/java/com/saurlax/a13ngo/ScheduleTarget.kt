@@ -75,7 +75,8 @@ internal fun ScheduleTarget(api: ChatApi, row: JSONObject?, target: JSONObject, 
         targetFields.forEach { (key, label) ->
             if (key != "model_id" || !external) {
                 val id = target.scheduleValue(key)
-                val title = choices[key]?.firstOrNull { it.id == id }?.title ?: id ?: stringResource(R.string.sch_default)
+                val omitted = if (key == "project_id") R.string.chat_history_no_project else R.string.sch_default
+                val title = choices[key]?.firstOrNull { it.id == id }?.title ?: id ?: stringResource(omitted)
                 OutlinedButton(onClick = { field = key }, modifier = Modifier.fillMaxWidth(),
                     enabled = enabled && key in choices) {
                     Text(stringResource(label))
@@ -144,7 +145,7 @@ private fun SchedulePicker(api: ChatApi, field: String, options: List<Choice>, d
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
             if (query.isEmpty()) item {
                 TextButton(onClick = { choose(if (chat) Choice("thread_bot", "Bot") else null) }) {
-                    Text(if (chat) "Bot" else stringResource(R.string.sch_default))
+                    Text(if (chat) "Bot" else stringResource(if (field == "project_id") R.string.chat_history_no_project else R.string.sch_default))
                 }
             }
             items(rows, key = { it.id }) { choice ->

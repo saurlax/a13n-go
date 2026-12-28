@@ -66,7 +66,31 @@ private fun ResourceDraft.select(path: String, label: Int, vararg options: Strin
 }
 
 @Composable
-private fun ResourceDraft.lines(path: String, label: Int, paths: Boolean = false, allowEmpty: Boolean = true) {
+private fun ResourceDraft.Arguments(path: String, inherit: Boolean) {
+    val current = field(path) as? List<*>
+    val args = current.orEmpty()
+    Section(R.string.cr_args)
+    args.forEachIndexed { index, arg ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(arg.toString(), { value ->
+                set(path, args.mapIndexed { position, item -> if (position == index) value else item })
+            }, Modifier.weight(1f), label = { Text(stringResource(R.string.cr_argument, index + 1)) }, maxLines = 5)
+            TextButton(onClick = { set(path, args.toMutableList().apply { removeAt(index) }) }) {
+                Text(stringResource(R.string.cr_delete))
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { set(path, args + "") }) { Text(stringResource(R.string.cr_add)) }
+        if (inherit) {
+            FilterChip(current == null, { set(path, null) }, { Text(stringResource(R.string.cr_inherit)) })
+            FilterChip(current?.isEmpty() == true, { set(path, emptyList<String>()) }, { Text(stringResource(R.string.cr_none)) })
+        }
+    }
+}
+
+@Composable
+private fun ResourceDraft.lines(path: String, label: Int, paths: Boolean = false) {
     val list = field(path) as? List<*>
     val originals = remember(path) { if (paths) list.orEmpty().map { it.resourceMap() } else emptyList() }
     var input by remember(path) { mutableStateOf(list.orEmpty().joinToString("\n") { if (paths) it.resourceMap()["path"].toString() else it.toString() }) }
@@ -79,12 +103,11 @@ private fun ResourceDraft.lines(path: String, label: Int, paths: Boolean = false
                     ?: originals.getOrNull(index)?.takeIf { it["path"]?.toString().orEmpty() !in entries }
                 existing.orEmpty() + ("path" to entry)
             }
-            entries.isEmpty() && !allowEmpty -> null
             else -> entries
         })
     }, Modifier.fillMaxWidth(), minLines = 2, maxLines = 8, label = { Text(stringResource(label)) },
         supportingText = { Text(stringResource(R.string.cr_lines)) })
-    if (!paths && allowEmpty) {
+    if (!paths) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(list == null, { input = ""; set(path, null) }, { Text(stringResource(R.string.cr_inherit)) })
             FilterChip(list?.isEmpty() == true, { input = ""; set(path, emptyList<String>()) }, { Text(stringResource(R.string.cr_none)) })
@@ -252,7 +275,7 @@ private fun ResourceDraft.McpFields() {
             yaml("transport.oauth", R.string.cr_oauth)
         } else {
             fieldText("transport.command", R.string.cr_command)
-            lines("transport.arguments", R.string.cr_args, allowEmpty = false)
+            Arguments("transport.arguments", inherit = false)
             yaml("transport.environment", R.string.cr_variables)
         }
         Choice(R.string.cr_roots_access, field("expose_roots")?.toString().orEmpty(), listOf("", "true", "false")) {
@@ -294,7 +317,7 @@ internal fun ResourceDraft.ResourceFields(sources: List<ResourceSource>, labels:
                 Section(R.string.cr_acp)
                 select("preset", R.string.cr_preset, "custom", "antigravity", "claude_code", "codex", "gemini_cli", "github_copilot", "opencode", "goose", "kimi_cli")
                 fieldText("command", R.string.cr_command)
-                lines("args", R.string.cr_args)
+                Arguments("args", inherit = true)
                 yaml("default_options", R.string.cr_default_options)
             }
             reference("mcp_servers", R.string.cr_mcp, ids("mcp_server"), labels, many = true)

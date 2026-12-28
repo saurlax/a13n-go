@@ -208,6 +208,7 @@
     <string name="settings_version">Harness UI %1$s</string>
     <string name="workspace_actions">会话选项</string>
     <string name="workspace_discard_draft">放弃当前草稿并打开通知中的会话？</string>
+    <string name="discard_for_thread">放弃当前草稿并打开此会话？</string>
     <string name="workspace_new_configured">配置并新建会话</string>
     <string name="workspace_connections">模型与智能体</string>
     <string name="workspace_defaults">工作区默认设置</string>

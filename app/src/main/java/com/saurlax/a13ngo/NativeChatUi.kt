@@ -1,6 +1,7 @@
 package com.saurlax.a13ngo
 
 import android.content.Context
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.Canvas
@@ -183,22 +184,46 @@ internal fun NativeChat(
         var pages by remember(api, state.navigationRevision) { mutableStateOf(emptyList<ToolPage>()) }
         var editor by remember(api, state.navigationRevision) { mutableStateOf<SetupMode?>(null) }
         val openTool: (WorkspaceTool) -> Unit = { pages = pages + ToolPage(it) }
+        var pendingThread by remember(api, state.navigationRevision) { mutableStateOf<ChatThread?>(null) }
+        val openThread: (ChatThread) -> Unit = { destination ->
+            if (state.hasDraft && destination.id != state.selected?.id) {
+                pendingThread = destination
+            } else {
+                state.select(destination)
+                state.retry()
+            }
+        }
+        pendingThread?.let { destination ->
+            AlertDialog(
+                onDismissRequest = { pendingThread = null },
+                title = { Text(stringResource(R.string.discard_for_thread)) },
+                text = { Text(destination.title ?: destination.id) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingThread = null
+                        state.select(destination)
+                        state.retry()
+                    }) { Text(stringResource(R.string.inbox_open_thread)) }
+                },
+                dismissButton = { TextButton(onClick = { pendingThread = null }) { Text(stringResource(android.R.string.cancel)) } },
+            )
+        }
         val mode = editor
         if (mode != null) {
-            val close = { editor = null }
+            val close = { if (!state.publishingSetup) editor = null }
             BackHandler(onBack = close)
             val context = androidx.compose.ui.platform.LocalContext.current
             Surface(Modifier.fillMaxSize()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     GoHeader(if (mode == SetupMode.Realtime) R.string.live_model else R.string.settings_models, close)
                     Box(Modifier.widthIn(max = 640.dp).weight(1f)) {
-                        NativeSetup(api, mode) { id ->
+                        NativeSetup(api, mode, onBusy = { state.publishingSetup = it }) { id ->
                             if (mode == SetupMode.Realtime) {
                                 context.getSharedPreferences("live_mobile", android.content.Context.MODE_PRIVATE)
                                     .edit().putString("model_id", id).apply()
                             }
                             modelAttempt++
-                            close()
+                            editor = null
                         }
                     }
                 }
@@ -222,8 +247,8 @@ internal fun NativeChat(
             key(page) {
                 WorkspaceToolPage(api, page, back, openTool, addModel = { editor = SetupMode.Model }) {
                     pages = emptyList()
-                    state.select(it)
-                    state.retry()
+                    if (page.tool == WorkspaceTool.NewChat && state.selected == null) state.bindNewThread(it)
+                    else openThread(it)
                 }
             }
             return@MaterialTheme
@@ -231,14 +256,14 @@ internal fun NativeChat(
         ConversationDrawer(
             api, state, openMobile = openMobile,
             openPage = { pages = listOf(it) },
-            swipeToOpen = section == null && thread == null && !state.writing,
+            swipeToOpen = section == null && thread == null && !state.writing && !state.publishingSetup,
         ) { openDrawer ->
             if (section != null) {
                 NativeWorkspacePage(
                     section, api, workspaceLabel, appearance, onAppearanceChange,
                     settingsScroll = settingsScroll,
                     onBack = { state.section = null },
-                    onThread = state::select,
+                    onThread = openThread,
                     openWeb = openThreadInWeb,
                     openTool = openTool,
                     addRealtime = if (local) ({ editor = SetupMode.Realtime }) else null,
@@ -251,7 +276,7 @@ internal fun NativeChat(
                         subtitle = state.details?.model ?: stringResource(
                             if (local) R.string.chat_on_phone else R.string.chat_remote_workspace,
                         ),
-                        enabled = !state.writing && !state.changingModel,
+                        enabled = !state.writing && !state.changingModel && !state.publishingSetup,
                         showHistory = {
                             focus.clearFocus()
                             openDrawer()
@@ -268,7 +293,7 @@ internal fun NativeChat(
                     ) {
                         val issue = setupIssue
                         if (issue != null || setupNeeded != false) {
-                            RefreshPanel(refreshingSetup, refreshSetup, Modifier.fillMaxSize()) {
+                            RefreshPanel(refreshingSetup, { if (!state.publishingSetup) refreshSetup() }, Modifier.fillMaxSize()) {
                                 when {
                                     issue != null -> ChatLanding(R.string.chat_load_failed, issue = issue) {
                                         OutlinedButton(onClick = refreshSetup) { Text(stringResource(R.string.retry)) }
@@ -276,6 +301,7 @@ internal fun NativeChat(
                                     }
                                     setupNeeded == true -> NativeSetup(
                                         api = api,
+                                        onBusy = { state.publishingSetup = it },
                                         onComplete = { refreshSetup() },
                                     )
                                     else -> AnimatedGoLogo(Modifier.align(Alignment.Center).size(62.dp))

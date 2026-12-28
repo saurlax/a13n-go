@@ -14,6 +14,8 @@ internal class NativeChatState {
     var selected by mutableStateOf<ChatThread?>(null)
         private set
     var draft by mutableStateOf("")
+    var publishingSetup by mutableStateOf(false)
+    val hasDraft get() = draft.isNotEmpty() || attachments.isNotEmpty()
     var navigationRevision by mutableIntStateOf(0)
         private set
     val attachments = mutableStateListOf<DraftAttachment>()
@@ -86,6 +88,14 @@ internal class NativeChatState {
         if (thread?.id == selected?.id && thread != null) return
         clearAttachments()
         draft = ""
+        draftModelId = null
+        reset(thread)
+    }
+
+    fun bindNewThread(thread: ChatThread) {
+        // Like send(), attach an unbound draft to the thread just created for it.
+        check(selected == null && !writing)
+        section = null
         draftModelId = null
         reset(thread)
     }

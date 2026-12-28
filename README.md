@@ -110,8 +110,12 @@ Open **a13n Go** and choose where Harness runs.
 
 1. Tap **Run on this phone**. Go unpacks Debian, Python and Harness UI from
    the APK. This step works offline.
-2. Under **Connect a model**, choose a chat provider and model, enter your
-   API key and tap **Save and continue**.
+2. Under **Connect a model**, choose a provider and model, sign in or enter
+   an API key, then tap **Review setup**. Check which agent and files will
+   change. On a new workspace, **Allow Full Control** lets the agent run
+   commands and access files and the network as the host account without a
+   sandbox. When repairing an existing workspace, Go keeps its environment
+   and subagent settings.
 3. Ask the agent to run `uname -sm`, `pwd` and `python --version` to check
    the workspace. For voice control, open [Live Mobile](#live-mobile).
 

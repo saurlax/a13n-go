@@ -19,6 +19,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,6 +33,38 @@ private data class McpServer(val id: String, val name: String) {
 }
 
 private data class ToolPolicy(val digest: String, val tools: Set<String>?, val oauth: Boolean)
+
+private suspend fun ChatApi.authorizeLocal(server: McpServer, open: (Uri) -> Unit): Boolean {
+    val body = JSONObject().put("kind", "mcp").put("id", server.id)
+    // Record both transitions on the IO side: cancellation can drop the result
+    // when a completed request switches back to the UI dispatcher.
+    var pending: String? = null
+    try {
+        val (attempt, cookie) = extensionPost("/api/mcp-authorization/start", body) { request ->
+            val result = JSONObject(request.inputStream.bufferedReader().use { it.readText() })
+            if (result.getString("state") == "waiting") pending = result.getString("attempt_id")
+            result to request.getHeaderField("Set-Cookie").orEmpty()
+        }
+        val id = pending ?: return true
+        return handoffMcpLogin(origin, id, cookie, attempt.getString("authorization_url"),
+            delivered = { pending = null }, open = { open(Uri.parse(it)) })
+    } catch (_: ActivityNotFoundException) {
+        return false
+    } catch (_: SecurityException) {
+        return false
+    } finally {
+        pending?.let { id ->
+            withContext(NonCancellable + Dispatchers.IO) {
+                try {
+                    connection("/api/mcp-authorization/attempts/${Uri.encode(id)}", "DELETE", "application/json",
+                        write = { it.connectTimeout = 2000; it.readTimeout = 2000 }) { Unit }
+                } catch (error: IOException) {
+                    android.util.Log.w("McpLogin", "Attempt cleanup failed: ${error.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ExtensionMcp(api: ChatApi, actions: ExtensionActions) {
@@ -65,14 +102,33 @@ internal fun ExtensionMcp(api: ChatApi, actions: ExtensionActions) {
         }
     }
     val browser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        selected?.let { server -> actions.run { auth = api.request(server.authorization) } }
+        selected?.takeIf { policy?.oauth == true }?.let { server -> actions.run { auth = api.request(server.authorization) } }
     }
+    fun openBrowser(uri: Uri) {
+        browser.launch(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+    }
+    val local = api.origin.startsWith("http://127.0.0.1:")
     val options = servers ?: return
     val server = selected
     val current = policy
+    // Browser return can precede the provider's token exchange. Refresh only the
+    // account, not the policy and its unsaved grant edits.
+    LaunchedEffect(server, auth, actions.busy) {
+        val phase = auth?.optJSONObject("login")?.optString("state")
+        if (server != null && !actions.busy && (phase == "waiting" || phase == "connecting")) {
+            delay(2500)
+            chatRequest({ actions.issue = it }) { auth = api.request(server.authorization) }
+        }
+    }
     val tools = discovered
     val draft = selection
-    val names = remember(tools, current) { (tools.orEmpty().keys + current?.tools.orEmpty()).toList() }
+    val names = remember(tools, current, draft) {
+        buildSet {
+            addAll(tools.orEmpty().keys)
+            addAll(current?.tools.orEmpty())
+            addAll(draft.orEmpty())
+        }.toList()
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (server == null) {
             if (options.isEmpty()) item { ExtensionNote(stringResource(R.string.ext_no_mcp)) }
@@ -100,19 +156,30 @@ internal fun ExtensionMcp(api: ChatApi, actions: ExtensionActions) {
             if (scopes.isNotEmpty()) ExtensionNote(scopes.joinToString(", "))
             if (phase == "connecting" || phase == "waiting") ExtensionNote(stringResource(R.string.ext_pending))
             if (phase == "failed") Text(login.extensionText("error"), color = MaterialTheme.colorScheme.error)
-            ExtensionNote(stringResource(R.string.ext_browser_help, server.name), Modifier.padding(top = 8.dp))
+            val authorize = stringResource(R.string.ext_browser)
+            val consent = stringResource(R.string.mcp_local_consent, server.name)
+            ExtensionNote(stringResource(if (local) R.string.mcp_local_help else R.string.ext_browser_help, server.name), Modifier.padding(top = 8.dp))
             if (browserFailed) Text(stringResource(R.string.ext_browser_error), color = MaterialTheme.colorScheme.error)
             TextButton({
-                // The OAuth callback requires the HttpOnly cookie issued to the browser that starts login.
-                val uri = Uri.parse(api.origin).buildUpon().path("/settings/connections").appendQueryParameter("tab", "mcp").build()
-                browserFailed = true
-                if (uri.scheme in setOf("https", "http") && uri.userInfo == null && !uri.host.isNullOrBlank()) {
-                    try {
-                        browser.launch(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-                        browserFailed = false
-                    } catch (_: ActivityNotFoundException) { browserFailed = true }
+                browserFailed = false
+                if (local) {
+                    actions.confirmation = ExtensionConfirmation(authorize, consent) {
+                        browserFailed = !api.authorizeLocal(server, ::openBrowser)
+                        auth = api.request(server.authorization)
+                    }
+                } else {
+                    // Remote workspaces set the callback cookie directly in their own browser session.
+                    val uri = Uri.parse(api.origin).buildUpon().path("/settings/connections").appendQueryParameter("tab", "mcp").build()
+                    if (uri.scheme != "https" || uri.userInfo != null || uri.host.isNullOrBlank()) browserFailed = true
+                    else try {
+                        openBrowser(uri)
+                    } catch (_: ActivityNotFoundException) {
+                        browserFailed = true
+                    } catch (_: SecurityException) {
+                        browserFailed = true
+                    }
                 }
-            }, enabled = !actions.busy) { Text(stringResource(R.string.ext_browser)) }
+            }, enabled = !actions.busy) { Text(authorize) }
             if (state != null && state != "disconnected") TextButton({
                 actions.confirmation = ExtensionConfirmation(disconnect, message) {
                     api.response("/api/mcp-authorization/disconnect", JSONObject().put("kind", "mcp").put("id", server.id), "POST")
@@ -169,7 +236,9 @@ internal fun ExtensionMcp(api: ChatApi, actions: ExtensionActions) {
                 Text(descriptor.getString("description"), style = MaterialTheme.typography.bodySmall,
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
                 TextButton({ detail = descriptor }) { Text(stringResource(R.string.ext_schema)) }
-            } else if (tools != null) ExtensionNote(stringResource(R.string.ext_not_found))
+            } else if (tools != null) {
+                ExtensionNote(stringResource(if (name in current.tools.orEmpty()) R.string.ext_not_found else R.string.mcp_draft_missing))
+            }
         }
     }
     detail?.let { tool ->

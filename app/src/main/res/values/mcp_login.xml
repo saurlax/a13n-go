@@ -1,0 +1,5 @@
+<resources>
+    <string name="mcp_draft_missing">Selected but not reported by this server.</string>
+    <string name="mcp_local_help">Sign in to %1$s in the system browser, then return here to check the connection.</string>
+    <string name="mcp_local_consent">Open the system browser to authorize %1$s? Starting a new login replaces the current authorization for this server. A one-time link on this device sets a temporary callback cookie in the browser. The workspace key stays in the app.</string>
+</resources>

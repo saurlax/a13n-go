@@ -44,15 +44,19 @@ private class AccountActions {
 internal fun NativeAccounts(api: ChatApi) {
     val scope = rememberCoroutineScope()
     val actions = remember(api) { AccountActions() }
-    var keys by remember { mutableStateOf(emptyList<String>()) }
+    var keys by remember(api) { mutableStateOf<List<String>?>(null) }
+    suspend fun reloadKeys(): List<String> {
+        keys = null
+        val list = api.authKeys()
+        return List(list.length()) { list.getJSONObject(it).getString("credential_ref") }.also { keys = it }
+    }
     var providers by remember { mutableStateOf(emptyList<AccountProvider>()) }
     var selected by remember { mutableStateOf<AccountProvider?>(null) }
     var editing by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(api, actions.version) {
         actions.run {
-            val list = api.authKeys()
-            keys = List(list.length()) { list.getJSONObject(it).getString("credential_ref") }
+            reloadKeys()
             val entries = api.modelChoices().getJSONArray("connections")
             providers = (0 until entries.length()).mapNotNull { entries.getJSONObject(it).accountProvider() }.distinctBy { it.id }
         }
@@ -65,8 +69,8 @@ internal fun NativeAccounts(api: ChatApi) {
             ChatIssueText(it)
             TextButton(onClick = { actions.version++ }) { Text(stringResource(R.string.chat_reload)) }
         }
-        if (keys.isEmpty() && !actions.busy) Text(stringResource(R.string.account_native_no_keys))
-        keys.forEach { ref ->
+        if (keys?.isEmpty() == true && !actions.busy) Text(stringResource(R.string.account_native_no_keys))
+        keys.orEmpty().forEach { ref ->
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Text(ref, Modifier.padding(12.dp))
                 Row {
@@ -75,7 +79,7 @@ internal fun NativeAccounts(api: ChatApi) {
                 }
             }
         }
-        OutlinedButton(enabled = !actions.busy, onClick = { editing = "" }) { Text(stringResource(R.string.new_api_key)) }
+        OutlinedButton(enabled = keys != null && !actions.busy, onClick = { editing = "" }) { Text(stringResource(R.string.new_api_key)) }
         HorizontalDivider()
         Text(stringResource(R.string.account_native_subscriptions), style = MaterialTheme.typography.titleMedium)
         val provider = selected ?: providers.firstOrNull()
@@ -87,7 +91,8 @@ internal fun NativeAccounts(api: ChatApi) {
     editing?.let { original ->
         var ref by remember { mutableStateOf(original) }
         var secret by remember { mutableStateOf("") }
-        val valid = ref.length <= 128 && ref.matches(Regex("[a-z][a-z0-9]*(?:-[a-z0-9]+)+")) && (original.isNotEmpty() || ref !in keys)
+        val duplicate = original.isEmpty() && ref in keys.orEmpty()
+        val valid = ref.length <= 128 && ref.matches(Regex("[a-z][a-z0-9]*(?:-[a-z0-9]+)+")) && !duplicate
         AlertDialog(onDismissRequest = { if (!actions.busy) editing = null },
             properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
             title = { Text(stringResource(if (original.isEmpty()) R.string.new_api_key else R.string.key_replace)) },
@@ -95,7 +100,11 @@ internal fun NativeAccounts(api: ChatApi) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(ref, { ref = it }, enabled = original.isEmpty() && !actions.busy, singleLine = true,
                         isError = ref.isNotEmpty() && !valid, label = { Text(stringResource(R.string.account_native_key_reference)) })
-                    Text(stringResource(if (original.isEmpty()) R.string.key_format else R.string.key_replace_warning))
+                    Text(stringResource(when {
+                        duplicate -> R.string.account_key_duplicate
+                        original.isEmpty() -> R.string.key_format
+                        else -> R.string.key_replace_warning
+                    }))
                     OutlinedTextField(secret, { secret = it }, enabled = !actions.busy, singleLine = true,
                         label = { Text(stringResource(R.string.account_native_key_secret)) },
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
@@ -103,7 +112,16 @@ internal fun NativeAccounts(api: ChatApi) {
                 }
             }, confirmButton = {
                 TextButton(enabled = valid && !actions.busy && secret.isNotBlank(), onClick = {
-                    scope.launch { actions.run(true) { api.updateAuthKey(ref, secret.trim()); editing = null } }
+                    val reference = ref
+                    scope.launch {
+                        actions.run {
+                            // PUT is an upsert. A concurrent writer can still win between GET and PUT.
+                            if (original.isEmpty() && reference in reloadKeys()) return@run
+                            api.updateAuthKey(reference, secret.trim())
+                            editing = null
+                            actions.version++
+                        }
+                    }
                 }) { Text(stringResource(R.string.account_native_save)) }
             }, dismissButton = { TextButton(enabled = !actions.busy, onClick = { editing = null }) { Text(stringResource(android.R.string.cancel)) } })
     }

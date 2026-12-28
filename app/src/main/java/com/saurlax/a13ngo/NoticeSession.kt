@@ -91,6 +91,9 @@ private fun summaryFrames(api: ChatApi, after: String?) = callbackFlow<JSONObjec
             }
         }
 
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
+        }
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { close() }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { close() }
     })

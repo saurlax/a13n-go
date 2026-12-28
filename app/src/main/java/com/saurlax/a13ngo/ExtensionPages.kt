@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.net.HttpURLConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,14 +79,18 @@ internal class ExtensionActions(private val scope: CoroutineScope) {
 
 internal fun JSONObject.extensionText(key: String) = if (isNull(key)) "" else getString(key)
 
-// Discovery and envd installation have longer deadlines than ordinary chat requests.
-internal suspend fun ChatApi.extensionPost(path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
+internal suspend fun ChatApi.extensionPost(path: String, body: JSONObject): String = extensionPost(path, body) { request ->
+    request.inputStream.bufferedReader().use { it.readText() }
+}
+
+// Discovery, OAuth setup and envd installation can outlast ordinary chat requests.
+internal suspend fun <T> ChatApi.extensionPost(path: String, body: JSONObject, read: (HttpURLConnection) -> T): T = withContext(Dispatchers.IO) {
     connection(path, "POST", "application/json", write = { request ->
         request.readTimeout = 330_000
         request.doOutput = true
         request.setRequestProperty("Content-Type", "application/json")
         request.outputStream.use { it.write(body.toString().toByteArray()) }
-    }) { request -> request.inputStream.bufferedReader().use { it.readText() } }
+    }, read = read)
 }
 
 @Composable

@@ -45,6 +45,7 @@
     <string name="cr_oauth">OAuth 注册与授权范围</string>
     <string name="cr_command">可执行文件或路径</string>
     <string name="cr_args">参数</string>
+    <string name="cr_argument">参数 %1$d</string>
     <string name="cr_variables">环境变量</string>
     <string name="cr_roots_access">公开根目录</string>
     <string name="cr_on_error">出错时</string>
