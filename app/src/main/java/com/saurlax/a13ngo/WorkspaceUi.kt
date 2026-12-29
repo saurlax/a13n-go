@@ -29,7 +29,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -45,14 +48,17 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 private val workspaceColors = lightColorScheme(
@@ -74,7 +80,13 @@ internal fun GoTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = workspaceColors, content = content)
 
 @Composable
-internal fun WorkspaceChooser(onLocal: () -> Unit, onRemote: () -> Unit) {
+internal fun WorkspaceChooser(
+    localReady: Boolean,
+    autoLaunch: Boolean,
+    onAutoLaunchChange: (Boolean) -> Unit,
+    onLocal: () -> Unit,
+    onRemote: () -> Unit,
+) {
     WorkspaceColumn {
         Spacer(Modifier.height(36.dp))
         Box(
@@ -93,12 +105,34 @@ internal fun WorkspaceChooser(onLocal: () -> Unit, onRemote: () -> Unit) {
         )
         Spacer(Modifier.height(32.dp))
         WorkspaceOption(
-            R.string.local_title, R.string.local_description, WorkspaceIcon.Local, onLocal,
+            R.string.local_title,
+            R.string.local_description,
+            WorkspaceIcon.Local,
+            badge = if (localReady) stringResource(R.string.local_ready_badge) else null,
+            onClick = onLocal,
         )
         Spacer(Modifier.height(12.dp))
         WorkspaceOption(
-            R.string.remote_title, R.string.remote_description, WorkspaceIcon.Remote, onRemote,
+            R.string.remote_title, R.string.remote_description, WorkspaceIcon.Remote, onClick = onRemote,
         )
+        if (localReady) {
+            Spacer(Modifier.height(18.dp))
+            Row(
+                Modifier.fillMaxWidth()
+                    .toggleable(value = autoLaunch, role = Role.Switch, onValueChange = onAutoLaunchChange)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    stringResource(R.string.local_auto_launch),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Switch(checked = autoLaunch, onCheckedChange = null)
+            }
+        }
     }
 }
 
@@ -107,6 +141,7 @@ private fun WorkspaceOption(
     @StringRes title: Int,
     @StringRes description: Int,
     icon: WorkspaceIcon,
+    badge: String? = null,
     onClick: () -> Unit,
 ) {
     Card(
@@ -132,6 +167,20 @@ private fun WorkspaceOption(
                     stringResource(description), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (badge != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            badge,
+                            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
             }
             WorkspaceGlyph(WorkspaceIcon.Next)
         }
@@ -157,6 +206,7 @@ internal fun RemoteConnection(
     link: String,
     accessKey: String,
     invalid: Boolean,
+    recentLinks: List<String>,
     onLinkChange: (String) -> Unit,
     onKeyChange: (String) -> Unit,
     onConnect: () -> Unit,
@@ -206,6 +256,26 @@ internal fun RemoteConnection(
             enabled = link.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.remote_connect)) }
+        if (recentLinks.isNotEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                stringResource(R.string.remote_recent),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                recentLinks.forEach { saved ->
+                    OutlinedButton(
+                        onClick = { onLinkChange(saved) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text(saved, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
     }
 }
 

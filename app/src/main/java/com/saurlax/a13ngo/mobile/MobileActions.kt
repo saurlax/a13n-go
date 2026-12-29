@@ -58,6 +58,7 @@ internal class MobileGesture(
     private val host: MobileService,
     private val frame: GestureFrame,
     private val current: () -> Boolean,
+    private val overlay: MobileOverlay? = null,
     private val finish: (error: String?) -> Unit,
 ) {
     private fun rejected() = finish("Gesture rejected or interrupted")
@@ -78,6 +79,8 @@ internal class MobileGesture(
         if (kind == "path") {
             val path = frame.drawingPath(args.getString("d"))
                 ?: return finish("Use one nonzero M/L/Q/C/Z path with all points inside the screenshot")
+            overlay?.showPathIndicator(path, "🎨")
+            overlay?.recordAction("🎨 Draw path")
             val stroke = StrokeDescription(path, 0, args.getLong("duration_ms"))
             return dispatch(GestureDescription.Builder().addStroke(stroke).build())
         }
@@ -88,24 +91,42 @@ internal class MobileGesture(
             builder.addStroke(StrokeDescription(path(from, to), delay, duration))
         }
         when (kind) {
-            "tap" -> stroke(first, duration = tapDuration)
+            "tap" -> {
+                overlay?.showTapIndicator(first.x, first.y, "👆")
+                overlay?.recordAction("👆 Tap (${args.optInt("x")}, ${args.optInt("y")})")
+                stroke(first, duration = tapDuration)
+            }
             "double_tap" -> {
+                overlay?.showTapIndicator(first.x, first.y, "👆👆")
+                overlay?.recordAction("👆👆 Double tap")
                 stroke(first)
                 stroke(first, delay = 150)
             }
-            "long_press" -> stroke(first, duration = hold)
+            "long_press" -> {
+                overlay?.showTapIndicator(first.x, first.y, "✊")
+                overlay?.recordAction("✊ Long press")
+                stroke(first, duration = hold)
+            }
             else -> {
                 val last = point(args, "end_x", "end_y") ?: return finish("Missing or out-of-bounds endpoint")
                 if (first == last) return rejected()
                 when (kind) {
-                    "swipe" -> stroke(first, last, 320)
+                    "swipe" -> {
+                        overlay?.showSwipeIndicator(first.x, first.y, last.x, last.y, "➡️")
+                        overlay?.recordAction("➡️ Swipe")
+                        stroke(first, last, 320)
+                    }
                     "drag" -> {
+                        overlay?.showSwipeIndicator(first.x, first.y, last.x, last.y, "🤏")
+                        overlay?.recordAction("🤏 Drag")
                         val press = StrokeDescription(path(first), 0, hold, true)
                         builder.addStroke(press)
                         val move = press.continueStroke(path(first, last), 0, 550, false)
                         return dispatch(builder.build(), GestureDescription.Builder().addStroke(move).build())
                     }
                     "zoom_in", "zoom_out" -> {
+                        overlay?.showSwipeIndicator(first.x, first.y, last.x, last.y, "🔍")
+                        overlay?.recordAction(if (kind == "zoom_in") "🔍 Zoom in" else "🔍 Zoom out")
                         val a = PointF(first.x * .6f + last.x * .4f, first.y * .6f + last.y * .4f)
                         val b = PointF(first.x * .4f + last.x * .6f, first.y * .4f + last.y * .6f)
                         if (kind == "zoom_in") {

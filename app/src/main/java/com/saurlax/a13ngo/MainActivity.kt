@@ -75,6 +75,9 @@ class MainActivity : ComponentActivity() {
     private var remoteLink by mutableStateOf("")
     private var remoteKey by mutableStateOf("")
     private var invalidLink by mutableStateOf(false)
+    private var localReady by mutableStateOf(false)
+    private var autoLaunchLocal by mutableStateOf(false)
+    private var recentLinks by mutableStateOf(emptyList<String>())
     private var appearance by mutableStateOf(NativeAppearance.System)
     private lateinit var modeGesture: GestureDetector
     private var doubleTapAtTop = false
@@ -91,6 +94,20 @@ class MainActivity : ComponentActivity() {
         val preferences = getPreferences(MODE_PRIVATE)
         appearance = NativeAppearance.entries.firstOrNull { it.name == preferences.getString("native_appearance", null) }
             ?: NativeAppearance.System
+        autoLaunchLocal = preferences.getBoolean("auto_launch_local", false)
+        recentLinks = preferences.getString("recent_remotes", null)
+            ?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        worker.execute {
+            val installed = LocalRuntime.isInstalled(this, plan)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    localReady = installed
+                    if (installed && autoLaunchLocal && savedInstanceState == null && screen == Screen.Home) {
+                        startLocal()
+                    }
+                }
+            }
+        }
         modeGesture = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(event: MotionEvent) = true
 
@@ -131,16 +148,26 @@ class MainActivity : ComponentActivity() {
                     ).safeDrawingPadding().imePadding()
                 ) {
                     when (current) {
-                        Screen.Home -> WorkspaceChooser({ startLocal() }) {
-                            invalidLink = false
-                            screen = Screen.Remote
-                        }
+                        Screen.Home -> WorkspaceChooser(
+                            localReady = localReady,
+                            autoLaunch = autoLaunchLocal,
+                            onAutoLaunchChange = { enabled ->
+                                autoLaunchLocal = enabled
+                                preferences.edit().putBoolean("auto_launch_local", enabled).apply()
+                            },
+                            onLocal = { startLocal() },
+                            onRemote = {
+                                invalidLink = false
+                                screen = Screen.Remote
+                            },
+                        )
                         Screen.Remote -> {
                             GoHeader(R.string.remote_title, ::goBack)
                             RemoteConnection(
                                 link = remoteLink,
                                 accessKey = remoteKey,
                                 invalid = invalidLink,
+                                recentLinks = recentLinks,
                                 onLinkChange = {
                                     remoteLink = it
                                     invalidLink = false
@@ -348,7 +375,10 @@ class MainActivity : ComponentActivity() {
                     },
                     ready = { url ->
                         runOnUiThread {
-                            if (runtime === local && !isFinishing) showWorkspace(Uri.parse(url), local = true)
+                            if (runtime === local && !isFinishing) {
+                                localReady = true
+                                showWorkspace(Uri.parse(url), local = true)
+                            }
                         }
                     },
                 )
@@ -382,6 +412,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         val address = Uri.parse(entered.toASCIIString()).normalizeScheme()
+        val canonical = address.toString()
+        val updated = (listOf(canonical) + recentLinks.filterNot { it == canonical }).take(5)
+        recentLinks = updated
+        getPreferences(MODE_PRIVATE).edit().putString("recent_remotes", updated.joinToString("\n")).apply()
         val login = if (remoteKey.isBlank()) address else address.buildUpon()
             .encodedFragment("api_key=${Uri.encode(remoteKey)}")
             .build()

@@ -140,7 +140,7 @@ internal fun NativeChat(
     val thread = state.selected
     LaunchedEffect(api, setupAttempt) {
         try {
-            chatRequest({ setupIssue = it }) { setup = api.setup(rediscover = true) }
+            chatRequest({ setupIssue = it }) { setup = api.setup(rediscover = setupAttempt > 0) }
         } finally {
             refreshingSetup = false
         }
@@ -152,8 +152,8 @@ internal fun NativeChat(
             setupAttempt++
         }
     }
-    LaunchedEffect(api, setupNeeded, modelAttempt) {
-        if (setupNeeded == false) {
+    LaunchedEffect(api, setupNeeded == false, modelAttempt) {
+        if (setupNeeded != true) {
             modelsIssue = null
             chatRequest({ modelsIssue = it }) { catalog = api.chatModels() }
         }
@@ -323,7 +323,23 @@ internal fun NativeChat(
                                     thread != null && state.details == null -> AnimatedGoLogo(
                                         Modifier.align(Alignment.Center).size(52.dp),
                                     )
-                                    else -> ChatLanding(R.string.chat_welcome, R.string.chat_welcome_hint)
+                                    else -> ChatLanding(
+                                        R.string.chat_welcome,
+                                        R.string.chat_welcome_hint,
+                                        suggestions = if (local) listOf(
+                                            "📱 Check my phone screen" to "Check what is currently on my phone.",
+                                            "🐍 Test Python env" to "Run uname -sm, pwd, and python --version.",
+                                            "📂 List files" to "List the files in my current workspace.",
+                                            "⚡ Open Clock" to "Open Clock and switch to Stopwatch.",
+                                        ) else listOf(
+                                            "📂 List files" to "List the files in this workspace.",
+                                            "🔍 Git status" to "Check git status and recent commits.",
+                                            "🧪 Run tests" to "Inspect this project and run its tests.",
+                                        ),
+                                        onSuggest = { prompt ->
+                                            state.draft = prompt
+                                        },
+                                    )
                                 }
                             }
                             ChatFeedback(state, api)
@@ -434,6 +450,8 @@ private fun ChatLanding(
     title: Int,
     description: Int? = null,
     issue: ChatIssue? = null,
+    suggestions: List<Pair<String, String>> = emptyList(),
+    onSuggest: ((String) -> Unit)? = null,
     action: @Composable () -> Unit = {},
 ) {
     Column(
@@ -458,6 +476,23 @@ private fun ChatLanding(
         if (issue != null) {
             Spacer(Modifier.height(8.dp))
             ChatIssueText(issue)
+        }
+        if (suggestions.isNotEmpty() && onSuggest != null) {
+            Spacer(Modifier.height(18.dp))
+            Column(
+                Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                suggestions.forEach { (label, prompt) ->
+                    OutlinedButton(
+                        onClick = { onSuggest(prompt) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         action()
@@ -531,13 +566,23 @@ private fun ChatFeedback(state: NativeChatState, api: ChatApi) {
                 }) {
                     AnimatedGoLogo(Modifier.fillMaxSize())
                 }
+                Text(
+                    if (state.running) "🤔 $status" else "📤 $status",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            failed != null -> Text(failed, color = MaterialTheme.colorScheme.error,
+            failed != null -> Text("⚠️ $failed", color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             state.acknowledgementFailed -> ChatIssueText(ChatIssue(R.string.chat_acknowledge_failed))
         }
     }
 }
+
+private val composerEmojis = listOf(
+    "👍", "🚀", "🤔", "⚡", "🎙️", "📱", "🔥", "✅",
+    "❤️", "😂", "🙏", "👀", "🐛", "✨", "🎉", "⚠️",
+)
 
 @Composable
 private fun ChatComposer(
@@ -559,6 +604,7 @@ private fun ChatComposer(
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(26.dp)
     val placeholder = stringResource(R.string.chat_message)
+    var showEmojiPicker by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
             .background(colors.surface, shape).border(1.dp, colors.outlineVariant, shape)
@@ -584,6 +630,35 @@ private fun ChatComposer(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             AttachmentPicker(state, enabled)
+            Box {
+                IconButton(
+                    onClick = { showEmojiPicker = !showEmojiPicker },
+                    enabled = enabled,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Text("😊", style = MaterialTheme.typography.titleMedium)
+                }
+                DropdownMenu(expanded = showEmojiPicker, onDismissRequest = { showEmojiPicker = false }) {
+                    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        composerEmojis.chunked(4).forEach { rowEmojis ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                rowEmojis.forEach { emoji ->
+                                    TextButton(
+                                        onClick = {
+                                            onDraft(draft + emoji)
+                                            showEmojiPicker = false
+                                        },
+                                        modifier = Modifier.size(42.dp),
+                                        contentPadding = PaddingValues(0.dp),
+                                    ) {
+                                        Text(emoji, style = MaterialTheme.typography.titleLarge)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val pickerLabel = stringResource(R.string.chat_choose_model)
                 TextButton(

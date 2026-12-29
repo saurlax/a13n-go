@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
 import okhttp3.Call
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -14,6 +16,13 @@ import java.io.InterruptedIOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLongArray
 import java.util.zip.ZipFile
 
 internal data class Wheel(val name: String, val size: Long, val digest: String, val path: String) {
@@ -67,12 +76,12 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
     private val previous = File(base, "runtime-previous")
     private val downloads = File(base, "runtime-downloads")
     @Volatile private var cancelled = false
-    @Volatile private var active: Call? = null
+    private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
     @Volatile private var installProcess: Process? = null
 
     fun cancel() {
         cancelled = true
-        active?.cancel()
+        activeCalls.forEach { it.cancel() }
         installProcess?.destroyForcibly()
     }
 
@@ -100,33 +109,86 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
             report(status)
             return false
         }
+        var lastFailedWheel: String? = null
         try {
             Files.createDirectories(downloads.toPath())
             val filenames = plan.wheels.mapTo(mutableSetOf()) { it.filename }
             downloads.listFiles()?.filter { it.name !in filenames }?.forEach { Files.delete(it.toPath()) }
-            for ((index, wheel) in plan.wheels.withIndex()) {
-                checkActive()
-                val target = file(wheel)
-                val previousBytes = status.bytes - sizes[index]
-                status = status.copy(current = wheel.name)
-                if (target.length() > wheel.size) Files.delete(target.toPath())
-                fun received(bytes: Long) {
-                    status = status.copy(bytes = previousBytes + bytes, uvBytes = if (index == 0) bytes else status.uvBytes)
+
+            val perWheelBytes = AtomicLongArray(plan.wheels.size)
+            for (i in sizes.indices) perWheelBytes.set(i, sizes[i])
+            val verifiedCount = AtomicInteger(0)
+            val reportLock = Any()
+            var lastReportedMs = 0L
+
+            fun totalReceived(): Long {
+                var sum = 0L
+                for (i in 0 until perWheelBytes.length()) sum += perWheelBytes.get(i)
+                return sum
+            }
+
+            fun emitProgress(currentName: String?, force: Boolean = false) {
+                val now = SystemClock.elapsedRealtime()
+                synchronized(reportLock) {
+                    if (!force && now - lastReportedMs < 120) return
+                    lastReportedMs = now
+                    status = status.copy(
+                        bytes = totalReceived(),
+                        uvBytes = perWheelBytes.get(0),
+                        verified = verifiedCount.get(),
+                        current = currentName ?: status.current,
+                    )
                     report(status)
                 }
-                if (target.length() < wheel.size) {
-                    received(target.length())
-                    val url = wheelUrl(source, wheel)
-                    transfer(url, wheel, target, ::received)
-                }
-                if (!verified(target, wheel)) {
-                    Files.delete(target.toPath())
-                    received(0)
-                    throw IOException(context.getString(R.string.runtime_mismatch))
-                }
-                status = status.copy(verified = index + 1)
-                report(status)
             }
+
+            val workers = 4
+            val pool = Executors.newFixedThreadPool(workers)
+            try {
+                val completion = ExecutorCompletionService<Unit>(pool)
+                for ((index, wheel) in plan.wheels.withIndex()) {
+                    completion.submit {
+                        checkActive()
+                        val target = file(wheel)
+                        if (target.length() > wheel.size) Files.delete(target.toPath())
+                        fun updateBytes(bytes: Long, force: Boolean = false) {
+                            perWheelBytes.set(index, bytes)
+                            emitProgress(wheel.name, force = force)
+                        }
+                        try {
+                            var inlineDigest: String? = null
+                            if (target.length() < wheel.size) {
+                                updateBytes(target.length(), force = true)
+                                val url = wheelUrl(source, wheel)
+                                inlineDigest = transfer(url, wheel, target) { updateBytes(it) }
+                            }
+                            val ok = if (inlineDigest != null) inlineDigest == wheel.digest else verified(target, wheel)
+                            if (!ok) {
+                                Files.deleteIfExists(target.toPath())
+                                updateBytes(0, force = true)
+                                throw IOException(context.getString(R.string.runtime_mismatch))
+                            }
+                            verifiedCount.incrementAndGet()
+                            emitProgress(wheel.name, force = true)
+                        } catch (e: IOException) {
+                            lastFailedWheel = wheel.name
+                            throw e
+                        }
+                    }
+                }
+                for (i in plan.wheels.indices) {
+                    checkActive()
+                    try {
+                        completion.take().get()
+                    } catch (e: ExecutionException) {
+                        throw (e.cause as? IOException) ?: IOException(e.cause?.message ?: context.getString(R.string.local_failed))
+                    }
+                }
+            } finally {
+                activeCalls.forEach { it.cancel() }
+                pool.shutdownNow()
+            }
+
             Files.createDirectory(staging.toPath())
             fun installing(label: Int) {
                 checkActive()
@@ -155,9 +217,10 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
             if (!cancelled) {
                 // The last throttled update can lag behind the file when a stream disconnects.
                 val saved = plan.wheels.sumOf { file(it).length().coerceAtMost(it.size) }
-                val message = if (status.current != null && error is java.net.ProtocolException) {
-                    context.getString(R.string.runtime_short, status.current)
-                } else listOfNotNull(status.current, error.message ?: context.getString(R.string.local_failed)).joinToString(": ")
+                val wheelName = lastFailedWheel ?: status.current
+                val message = if (wheelName != null && error is java.net.ProtocolException) {
+                    context.getString(R.string.runtime_short, wheelName)
+                } else listOfNotNull(wheelName, error.message ?: context.getString(R.string.local_failed)).joinToString(": ")
                 report(status.copy(bytes = saved, uvBytes = file(plan.wheels.first()).length(), installing = null, error = message))
             }
             return false
@@ -172,7 +235,7 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
         if (PackageSource.entries.any { it.base == source.toString() }) return requireNotNull(source.resolve(wheel.path))
         val index = source.newBuilder().addPathSegment(wheel.name).addPathSegment("").build()
         val call = client.newCall(Request.Builder().url(index).header("Accept", "text/html").build())
-        active = call
+        activeCalls.add(call)
         try {
             checkActive()
             call.execute().use { response ->
@@ -191,31 +254,39 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
                 }
                 throw IOException(context.getString(R.string.runtime_missing))
             }
-        } finally { active = null }
+        } finally { activeCalls.remove(call) }
     }
 
-    private fun transfer(url: HttpUrl, part: Wheel, target: File, progress: (Long) -> Unit) {
+    private fun transfer(url: HttpUrl, part: Wheel, target: File, progress: (Long) -> Unit): String? {
         val offset = target.length()
-        if (!fetch(url, part, target, offset, progress)) {
+        val result = fetch(url, part, target, offset, progress)
+        if (result == FetchResult.FallbackToFull) {
             // A mirror can reject a partial request even when it serves full files.
             // Keep the prefix until a valid full response is ready to replace it.
             checkActive()
-            fetch(url, part, target, 0, progress)
+            val full = fetch(url, part, target, 0, progress)
+            return (full as? FetchResult.Completed)?.digest
         }
+        return (result as? FetchResult.Completed)?.digest
     }
 
-    private fun fetch(url: HttpUrl, part: Wheel, target: File, offset: Long, progress: (Long) -> Unit): Boolean {
+    private sealed interface FetchResult {
+        data object FallbackToFull : FetchResult
+        data class Completed(val digest: String?) : FetchResult
+    }
+
+    private fun fetch(url: HttpUrl, part: Wheel, target: File, offset: Long, progress: (Long) -> Unit): FetchResult {
         val request = Request.Builder().url(url).header("Accept-Encoding", "identity")
         if (offset > 0) request.header("Range", "bytes=$offset-")
         val call = client.newCall(request.build())
-        active = call
+        activeCalls.add(call)
         try {
             checkActive()
             call.execute().use { response ->
-                if (offset > 0 && response.code == 416) return false
+                if (offset > 0 && response.code == 416) return FetchResult.FallbackToFull
                 val append = response.code == 206 && offset > 0
                 if (response.code == 206 && response.header("Content-Range") != "bytes $offset-${part.size - 1}/${part.size}") {
-                    if (offset > 0) return false
+                    if (offset > 0) return FetchResult.FallbackToFull
                     throw IOException(context.getString(R.string.runtime_range))
                 }
                 if (response.code != 206 && response.code != 200) throw IOException("HTTP ${response.code}")
@@ -224,6 +295,7 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
                 val expected = part.size - received
                 val length = response.body.contentLength()
                 if (length != -1L && length != expected) throw IOException(context.getString(R.string.runtime_mismatch))
+                val hash = if (!append) MessageDigest.getInstance("SHA-256") else null
                 val input = response.body.byteStream()
                 val buffer = ByteArray(65536)
                 var last = 0L
@@ -234,6 +306,7 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
                         if (count == -1) break
                         if (received + count > part.size) throw IOException(context.getString(R.string.runtime_mismatch))
                         output.write(buffer, 0, count)
+                        hash?.update(buffer, 0, count)
                         received += count
                         val now = SystemClock.elapsedRealtime()
                         if (now - last >= 150 || received == part.size) {
@@ -243,10 +316,11 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
                     }
                 }
                 if (received != part.size) throw java.net.ProtocolException()
-                return true
+                val digest = hash?.digest()?.joinToString("") { "%02x".format(it) }
+                return FetchResult.Completed(digest)
             }
         } finally {
-            active = null
+            activeCalls.remove(call)
         }
     }
 
@@ -282,14 +356,15 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
             "--python", "/python/bin/python", "--target", "/python/lib/python3.13/site-packages", "--link-mode", "copy",
         ) + wheels.map { "/wheels/${it.filename}" }
         Files.createDirectory(File(staging, "wheels").toPath())
+        val concurrency = Runtime.getRuntime().availableProcessors().coerceIn(2, 6).toString()
         val builder = ProcessBuilder(command).directory(staging).redirectErrorStream(true).redirectOutput(log)
         builder.environment().apply {
             clear()
             put("HOME", "/root")
             put("PATH", "/python/bin:/usr/local/bin:/usr/bin:/bin")
-            put("UV_CONCURRENT_INSTALLS", "2")
-            put("UV_CONCURRENT_DOWNLOADS", "2")
-            put("RAYON_NUM_THREADS", "2")
+            put("UV_CONCURRENT_INSTALLS", concurrency)
+            put("UV_CONCURRENT_DOWNLOADS", concurrency)
+            put("RAYON_NUM_THREADS", concurrency)
         }
         runInstaller(builder) { child ->
             if (child.waitFor() != 0) throw IOException(log.readText().takeLast(1200))
@@ -343,13 +418,21 @@ internal class RuntimeInstaller(private val context: Context, private val withDe
     private companion object {
         val link = Regex("""\bhref\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
         val client by lazy {
-            OkHttpClient.Builder().followSslRedirects(false).addInterceptor { chain ->
-                // Identify the installer to mirrors rather than sending the generic HTTP client name.
-                val request = chain.request().newBuilder()
-                    .header("User-Agent", "a13n-Go (Android; package installer; +https://github.com/saurlax/a13n-go)")
-                    .build()
-                chain.proceed(request)
-            }.build()
+            OkHttpClient.Builder()
+                .dispatcher(Dispatcher().apply {
+                    maxRequests = 16
+                    maxRequestsPerHost = 6
+                })
+                .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+                .followSslRedirects(false)
+                .addInterceptor { chain ->
+                    // Identify the installer to mirrors rather than sending the generic HTTP client name.
+                    val request = chain.request().newBuilder()
+                        .header("User-Agent", "a13n-Go (Android; package installer; +https://github.com/saurlax/a13n-go)")
+                        .build()
+                    chain.proceed(request)
+                }
+                .build()
         }
     }
 }

@@ -32,12 +32,17 @@ internal class VoiceSession(
         private set
     var toolFailed = false
         private set
+    var lastAction = ""
+        private set
     var setPaused: ((Boolean) -> Unit)? = null
     var update: (() -> Unit)? = null
+    var onOverlayUpdate: (() -> Unit)? = null
     var onStop: (() -> Unit)? = null
     @Volatile private var player: AudioTrack? = null
     private val playback = LinkedBlockingQueue<ByteArray>()
     private val pendingBytes = AtomicInteger()
+    private val sinkLock = Any()
+    @Volatile private var sink: DataOutputStream? = null
     var recording = false
         private set
     var screen: ScreenCapture? = null
@@ -46,34 +51,71 @@ internal class VoiceSession(
         private set
     private val expireReply = Runnable {
         reply = ""
-        update?.invoke()
+        notifyUpdate()
     }
 
-    private fun progress(next: Work, failed: Boolean?, reply: String) {
+    private fun notifyUpdate() {
+        update?.invoke()
+        onOverlayUpdate?.invoke()
+    }
+
+    private fun progress(next: Work, failed: Boolean?, reply: String, action: String) {
         if (closed || paused) return
         val warning = failed ?: (next != Work.ACTING && toolFailed)
         main.removeCallbacks(expireReply)
         if (reply.isNotEmpty()) main.postDelayed(expireReply, 8_000)
-        if (next != work || warning != toolFailed || this.reply != reply) {
+        val nextAction = if (next == Work.ACTING && action.isNotEmpty()) action else if (next == Work.IDLE) "" else lastAction
+        if (next != work || warning != toolFailed || this.reply != reply || nextAction != lastAction) {
             this.reply = reply
             work = next
             toolFailed = warning
-            update?.invoke()
+            lastAction = nextAction
+            notifyUpdate()
         }
     }
 
     private fun setInput(state: Mic) {
         if (closed || mic == state) return
         mic = state
-        update?.invoke()
+        notifyUpdate()
     }
 
     private fun toggle() {
         if (mic != Mic.PAUSED) setInput(if (muted) Mic.LISTENING else Mic.MUTED)
     }
 
+    fun toggleMute() = toggle()
+
+    fun setMicListening(listening: Boolean) {
+        if (closed) return
+        if (paused) setPaused?.invoke(false)
+        setInput(if (listening) Mic.LISTENING else Mic.MUTED)
+    }
+
+    fun sendCommandText(text: String) {
+        val clean = text.trim()
+        if (closed || clean.isEmpty()) return
+        if (paused) setPaused?.invoke(false)
+        thread(name = "Live command") {
+            try {
+                val payload = JSONObject().put("text", clean).toString().toByteArray(Charsets.UTF_8)
+                val out = sink ?: return@thread
+                synchronized(sinkLock) {
+                    if (closed) return@synchronized
+                    out.writeInt(-5)
+                    out.writeInt(payload.size)
+                    out.write(payload)
+                    out.flush()
+                }
+            } catch (_: IOException) {
+                // Socket shutdown is handled by the reader thread.
+            }
+        }
+    }
+
     fun pauseInput() {
         work = Work.IDLE
+        lastAction = ""
         main.removeCallbacks(expireReply)
         reply = ""
         beforePause = mic
@@ -85,6 +127,7 @@ internal class VoiceSession(
     fun stop() {
         if (closed) return
         closed = true
+        sink = null
         main.removeCallbacksAndMessages(null)
         if (VoiceService.pending === this) VoiceService.pending = null
         try {
@@ -146,7 +189,8 @@ internal class VoiceSession(
                 val next = Work.valueOf(event.getString("state").uppercase())
                 val failed = if (event.has("failed")) event.getBoolean("failed") else null
                 val reply = event.optString("reply")
-                main.post { progress(next, failed, reply) }
+                val action = event.optString("action")
+                main.post { progress(next, failed, reply, action) }
             }
         }
     }
@@ -217,7 +261,8 @@ internal class VoiceSession(
                     player = track
                     worker("Live playback") { play(track) }
                 }
-                val sink = DataOutputStream(BufferedOutputStream(peer.outputStream))
+                val out = DataOutputStream(BufferedOutputStream(peer.outputStream))
+                sink = out
                 val pcm = ByteArray(inputRate / 50 * 2)
                 var last: Mic? = null
                 recorder.startRecording()
@@ -228,16 +273,20 @@ internal class VoiceSession(
                     val n = recorder.read(pcm, 0, pcm.size)
                     if (n <= 0 || closed) break
                     val state = mic
-                    if (last != state) {
-                        sink.writeInt(state.code)
-                        last = state
+                    synchronized(sinkLock) {
+                        if (closed) break
+                        if (last != state) {
+                            out.writeInt(state.code)
+                            last = state
+                        }
+                        if (state != Mic.LISTENING || wasMuted) pcm.fill(0)
+                        out.writeInt(n)
+                        out.write(pcm, 0, n)
+                        out.flush()
                     }
-                    if (state != Mic.LISTENING || wasMuted) pcm.fill(0)
-                    sink.writeInt(n)
-                    sink.write(pcm, 0, n)
-                    sink.flush()
                 }
             } finally {
+                sink = null
                 echo?.release()
                 recorder.release()
                 if (outputRate > 0) playback.add(ByteArray(0))

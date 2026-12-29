@@ -40,23 +40,43 @@ class LocalRuntime(private val context: Activity) {
         process?.outputStream?.close()
     }
 
+    private fun assetStamp(): String {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val version = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        return "$version:${info.lastUpdateTime}"
+    }
+
     private fun prepare() {
         home.mkdirs()
         val plugin = File(home, ".a13n-harness-ui/app-plugins/a13n-go")
         val module = File(root, "python/lib/python3.13/site-packages/a13n_go")
-        File(plugin, "web").mkdirs()
-        module.mkdirs()
-        for (name in listOf("__init__.py", "bridge.py", "drawing.py", "history.py", "live_mobile.py", "session.py", "app.toml", "web/index.js")) {
-            val dest = File(if (name == "app.toml" || name.startsWith("web/")) plugin else module, name)
-            context.assets.open("a13n_go/$name").use { input ->
-                dest.outputStream().use { input.copyTo(it) }
+        val stampFile = File(root, ".assets-stamp")
+        val currentStamp = assetStamp()
+        val assetsReady = stampFile.isFile && stampFile.readText() == currentStamp &&
+            File(root, "start.py").isFile &&
+            File(plugin, "app.toml").isFile &&
+            File(plugin, "web/index.js").isFile &&
+            File(module, "__init__.py").isFile
+        if (!assetsReady) {
+            File(plugin, "web").mkdirs()
+            module.mkdirs()
+            for (name in listOf("__init__.py", "bridge.py", "drawing.py", "history.py", "live_mobile.py", "session.py", "app.toml", "web/index.js")) {
+                val dest = File(if (name == "app.toml" || name.startsWith("web/")) plugin else module, name)
+                context.assets.open("a13n_go/$name").use { input ->
+                    dest.outputStream().use { input.copyTo(it) }
+                }
             }
+            context.assets.open("start.py").use { input ->
+                File(root, "start.py").outputStream().use { input.copyTo(it) }
+            }
+            stampFile.writeText(currentStamp)
         }
         val network = context.getSystemService(ConnectivityManager::class.java)
         val servers = network.getLinkProperties(network.activeNetwork)?.dnsServers.orEmpty()
-        File(root, "etc/resolv.conf").writeText(servers.joinToString("") { "nameserver ${it.hostAddress}\n" })
-        context.assets.open("start.py").use { input ->
-            File(root, "start.py").outputStream().use { input.copyTo(it) }
+        val dnsText = servers.joinToString("") { "nameserver ${it.hostAddress}\n" }
+        val resolv = File(root, "etc/resolv.conf")
+        if (!resolv.isFile || resolv.readText() != dnsText) {
+            resolv.writeText(dnsText)
         }
     }
 
@@ -104,6 +124,7 @@ class LocalRuntime(private val context: Activity) {
             put("HOME", "/root")
             put("HUI_PORT", port.toString())
             put("LANG", "C.UTF-8")
+            put("PYTHONUTF8", "1")
         }
         if (stopped) return
         NativeBridge(mobile).use { bridge ->
@@ -140,8 +161,8 @@ class LocalRuntime(private val context: Activity) {
                         val status = URL("$origin/api/status").openConnection() as HttpURLConnection
                         try {
                             status.instanceFollowRedirects = false
-                            status.connectTimeout = 5000
-                            status.readTimeout = 15000
+                            status.connectTimeout = 2000
+                            status.readTimeout = 10000
                             status.setRequestProperty("Authorization", "Bearer $key")
                             if (status.responseCode != 200) throw IOException("HUI status: ${status.responseCode}")
                         } finally {
@@ -160,6 +181,13 @@ class LocalRuntime(private val context: Activity) {
             process = null
             child.outputStream.close()
             child.waitFor()
+        }
+    }
+
+    companion object {
+        internal fun isInstalled(context: android.content.Context, plan: RuntimePlan): Boolean {
+            val marker = File(context.noBackupFilesDir, "debian/.runtime-id")
+            return marker.isFile && runCatching { marker.readText() == plan.id }.getOrDefault(false)
         }
     }
 }

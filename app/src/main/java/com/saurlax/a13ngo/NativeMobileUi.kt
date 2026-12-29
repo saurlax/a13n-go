@@ -55,6 +55,8 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
     var models by remember(api) { mutableStateOf<List<MobileModel>?>(null) }
     var preferredModelId by remember(preferences) { mutableStateOf(preferences.getString("model_id", null)) }
     var playback by remember { mutableStateOf(false) }
+    var floatingOverlay by remember(preferences) { mutableStateOf(preferences.getBoolean("floating_overlay", true)) }
+    var hapticsEnabled by remember(preferences) { mutableStateOf(preferences.getBoolean("haptics_enabled", true)) }
     var modelMenu by remember { mutableStateOf(false) }
     var loading by remember(api) { mutableStateOf(true) }
     var refresh by remember(api) { mutableIntStateOf(0) }
@@ -91,8 +93,16 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
             } else {
                 Image(painterResource(R.drawable.a13n_logo), contentDescription = null, modifier = Modifier.size(72.dp))
             }
+            val phaseEmoji = when {
+                idle -> "🎙️"
+                session.phase == MobilePhase.Permission -> "🔐"
+                session.phase == MobilePhase.Connecting -> "🔄"
+                session.phase == MobilePhase.Closing -> "👋"
+                session.paused -> "⏸️"
+                else -> "⚡"
+            }
             Text(
-                stringResource(when {
+                "$phaseEmoji " + stringResource(when {
                     idle -> R.string.chat_live_mobile
                     session.phase == MobilePhase.Live && session.paused -> R.string.mobile_paused
                     else -> session.phase.label
@@ -126,6 +136,35 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
                         ) {
                             Text(stringResource(R.string.live_playback), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                             Switch(checked = playback, onCheckedChange = null, enabled = canEdit)
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().toggleable(floatingOverlay, enabled = canEdit, role = Role.Switch) { enabled ->
+                                floatingOverlay = enabled
+                                preferences.edit().putBoolean("floating_overlay", enabled).apply()
+                            }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.live_floating_overlay), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    stringResource(R.string.live_floating_overlay_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(checked = floatingOverlay, onCheckedChange = null, enabled = canEdit)
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().toggleable(hapticsEnabled, enabled = canEdit, role = Role.Switch) { enabled ->
+                                hapticsEnabled = enabled
+                                preferences.edit().putBoolean("haptics_enabled", enabled).apply()
+                            }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text("📳 Haptic feedback", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            Switch(checked = hapticsEnabled, onCheckedChange = null, enabled = canEdit)
                         }
                     }
                 }
@@ -164,7 +203,12 @@ internal fun NativeMobilePage(api: ChatApi, openModels: () -> Unit) {
                     Text(stringResource(if (paused) R.string.mobile_resume else R.string.mobile_pause))
                 }
             }
-            if (session.reply.isNotBlank()) Text(session.reply)
+            if (session.reply.isNotBlank()) {
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    Text("🤖 ${session.reply}", Modifier.fillMaxWidth().padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
             session.issue?.let { ChatIssueText(ChatIssue(it)) }
         }
     }

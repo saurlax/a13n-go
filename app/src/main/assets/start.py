@@ -2,7 +2,8 @@
 
 import os
 import platform
-import subprocess
+import runpy
+import signal
 import sys
 import sysconfig
 import threading
@@ -12,42 +13,39 @@ key = sys.stdin.readline().strip()
 if not key:
     sys.exit(1)
 
+# Keep the original stdin pipe for activity-owned shutdown while detaching fd 0 for HUI.
+_shutdown_fd = os.dup(0)
+_devnull = os.open(os.devnull, os.O_RDONLY)
+os.dup2(_devnull, 0)
+os.close(_devnull)
+
 
 def stop_on_close():
-    if not os.read(0, 1):
-        shutdown.set()
+    try:
+        while os.read(_shutdown_fd, 1):
+            pass
+    except OSError:
+        pass
+    try:
+        os.kill(os.getpid(), signal.SIGTERM)
+    except OSError:
+        pass
+    threading.Timer(8.0, lambda: os._exit(0)).start()
 
 
-shutdown = threading.Event()
 threading.Thread(target=stop_on_close, daemon=True).start()
 
-
-def run(*args):
-    with subprocess.Popen(args, stdin=subprocess.DEVNULL) as child:
-        if "webui" in args:
-            print(f"A13N_GO_PID={child.pid}")
-        while child.poll() is None:
-            if shutdown.wait(0.25):
-                child.terminate()
-                try:
-                    child.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    child.kill()
-                sys.exit(0)
-        if child.returncode:
-            sys.exit(child.returncode)
-
-
-print(f"Debian {Path('/etc/debian_version').read_text().strip()} / {platform.machine()}")
+print(f"Debian {Path('/etc/debian_version').read_text().strip()} / {platform.machine()}", flush=True)
 import certifi
-import pydantic_core
-import pycrdt
 
 os.environ.update(A13N_HARNESS_UI_API_KEY=key, SSL_CERT_FILE=certifi.where(), COLUMNS="200")
 # The offline uv install places wheel scripts under its --target directory.
 os.environ["MONTY_BIN"] = str(Path(sysconfig.get_path("purelib")) / "bin" / "monty")
-print("Starting Harness UI…")
-run(
-    sys.executable, "-u", "-m", "a13n_harness_ui", "--no-update-check", "webui",
+print(f"A13N_GO_PID={os.getpid()}", flush=True)
+print("Starting Harness UI…", flush=True)
+sys.argv = [
+    "a13n_harness_ui", "--no-update-check", "webui",
     "--host", "127.0.0.1", "--port", os.environ["HUI_PORT"], "--no-share-computer",
-)
+]
+runpy.run_module("a13n_harness_ui", run_name="__main__")
+

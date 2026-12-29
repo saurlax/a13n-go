@@ -310,4 +310,24 @@
     <string name="account_native_open_browser">打开系统浏览器</string>
     <string name="account_native_cancel">取消</string>
     <string name="account_native_submit">提交回调</string>
+    <string name="local_ready_badge">⚡ 已就绪 · 快速启动</string>
+    <string name="local_auto_launch">启动时自动打开本机工作区</string>
+    <string name="remote_recent">最近连接的服务器</string>
+    <string name="live_floating_overlay">屏幕悬浮表情球</string>
+    <string name="live_floating_overlay_hint">在其他应用上方显示可拖动的实时状态表情球、触控指示器和语音/文字控制。</string>
+    <string name="overlay_choose_mode">选择语音或文字控制</string>
+    <string name="overlay_voice">🎙️ 语音控制</string>
+    <string name="overlay_type">⌨️ 输入指令</string>
+    <string name="overlay_type_hint">输入你想让手机执行的操作…</string>
+    <string name="overlay_send">发送</string>
+    <string name="overlay_status_listening">聆听中</string>
+    <string name="overlay_status_muted">已静音</string>
+    <string name="overlay_status_thinking">思考中</string>
+    <string name="overlay_status_acting">操作中</string>
+    <string name="overlay_status_paused">已暂停</string>
+    <string name="overlay_status_connecting">连接中</string>
+    <string name="overlay_status_failed">请检查屏幕</string>
+    <string name="overlay_mute">静音</string>
+    <string name="overlay_unmute">取消静音</string>
+    <string name="overlay_close">收起</string>
 </resources>

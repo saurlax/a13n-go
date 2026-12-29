@@ -94,7 +94,12 @@ internal class MobileNodes {
         return nodes.values.none { it.matches(reference) }
     }
 
-    fun perform(root: Node, method: String, args: JSONObject): NodeOutcome? {
+    fun perform(
+        root: Node,
+        method: String,
+        args: JSONObject,
+        onTarget: (Rect, String?) -> Unit = { _, _ -> },
+    ): NodeOutcome? {
         val action = when (method) {
             "tap" -> Node.ACTION_CLICK
             "type" -> Node.ACTION_SET_TEXT
@@ -140,11 +145,17 @@ internal class MobileNodes {
             target.text?.toString() == label && target.contentDescription?.toString() == description &&
             target.hintText?.toString() == hint && target.viewIdResourceName == viewId && target.className?.toString() == className &&
             (text == null || target.isEditable) && target.actionList.any { it.id == action }
-        if (!valid(if (canMove) null else target.bounds())) return null
+        val targetBounds = target.bounds()
+        if (!valid(if (canMove) null else targetBounds)) return null
         val accepted = target.performAction(action, text?.let {
             Bundle().apply { putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, it) }
         })
         if (!accepted) return NodeOutcome.REJECTED
+        val displayLabel = source.text?.toString()?.takeIf { it.isNotBlank() }
+            ?: source.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+            ?: label?.takeIf { it.isNotBlank() }
+            ?: description?.takeIf { it.isNotBlank() }
+        onTarget(targetBounds, displayLabel)
         // Some editors publish the new value synchronously without a text-change event.
         if (args.optBoolean("batch") && text != null && target.refresh() && target.isVisibleToUser &&
             !target.isPassword && target.packageName == pkg && target.text?.toString() == text) {

@@ -86,7 +86,7 @@ async def observe(socket, stream, writer, history):
                 if event.index != latest:
                     reply = ""
                     next_preview = 0.0
-                    await notify("acting")
+                    await notify("acting", action=part.tool_name)
                 latest = event.index
                 if isinstance(event, PartEndEvent):
                     await socket.send_json({"type": "tool", "text": part.tool_name})
@@ -124,7 +124,7 @@ async def observe(socket, stream, writer, history):
             await socket.send_json({"type": "turn"})
 
 
-async def microphone(socket, stream, reader):
+async def microphone(socket, stream, reader, writer):
     started = False
     try:
         while True:
@@ -132,6 +132,19 @@ async def microphone(socket, stream, reader):
             if size in (-1, -2, -3):
                 await socket.send_json({"type": "mic", "muted": size != -2, "paused": size == -3})
                 started = True
+            elif size == -5:
+                length = int.from_bytes(await reader.readexactly(4), "big", signed=True)
+                if not 1 <= length <= 8192:
+                    raise ValueError("Invalid Android command length")
+                cmd = json.loads((await reader.readexactly(length)).decode("utf-8"))
+                text = cmd.get("text") if isinstance(cmd, dict) else None
+                if isinstance(text, str) and 0 < len(text.strip()) <= 4096:
+                    clean = text.strip()
+                    await socket.send_json({"type": "user", "text": clean})
+                    data = json.dumps({"state": "thinking"}, ensure_ascii=False).encode()
+                    writer.write(len(data).to_bytes(4, "big") + data)
+                    await writer.drain()
+                    await stream.send(clean, respond=True)
             elif 0 < size <= 16384 and size % 2 == 0:
                 await stream.send_audio(await reader.readexactly(size))
             else:
@@ -253,7 +266,7 @@ async def run(ctx, socket, source, resource, model, settings, voice, speak, lang
                         # Android keeps the microphone off until the provider is connected.
                         writer.write((-2**31).to_bytes(4, "big", signed=True))
                         await writer.drain()
-                        tasks.append(asyncio.create_task(microphone(socket, stream, reader)))
+                        tasks.append(asyncio.create_task(microphone(socket, stream, reader, writer)))
                         if speak:
                             tasks.append(asyncio.create_task(playback(stream, writer, model.audio_output_sample_rate)))
                     done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

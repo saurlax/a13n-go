@@ -311,4 +311,24 @@
     <string name="account_native_open_browser">Open system browser</string>
     <string name="account_native_cancel">Cancel</string>
     <string name="account_native_submit">Submit callback</string>
+    <string name="local_ready_badge">⚡ Ready · Fast launch</string>
+    <string name="local_auto_launch">Open local workspace automatically on startup</string>
+    <string name="remote_recent">Recent servers</string>
+    <string name="live_floating_overlay">Floating emoji overlay</string>
+    <string name="live_floating_overlay_hint">Show an on-screen status emoji with touch indicators and quick voice or text control.</string>
+    <string name="overlay_choose_mode">Control with voice or text?</string>
+    <string name="overlay_voice">🎙️ Voice</string>
+    <string name="overlay_type">⌨️ Type to do</string>
+    <string name="overlay_type_hint">Type what to do on your phone…</string>
+    <string name="overlay_send">Send</string>
+    <string name="overlay_status_listening">Listening</string>
+    <string name="overlay_status_muted">Mic muted</string>
+    <string name="overlay_status_thinking">Thinking</string>
+    <string name="overlay_status_acting">Acting</string>
+    <string name="overlay_status_paused">Paused</string>
+    <string name="overlay_status_connecting">Connecting</string>
+    <string name="overlay_status_failed">Check screen</string>
+    <string name="overlay_mute">Mute</string>
+    <string name="overlay_unmute">Unmute</string>
+    <string name="overlay_close">Collapse</string>
 </resources>

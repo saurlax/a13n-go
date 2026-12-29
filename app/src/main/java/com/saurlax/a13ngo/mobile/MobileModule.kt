@@ -60,6 +60,8 @@ class MobileModule(private val activity: Activity) {
         if (audio?.run == run) close()
     }
 
+    private val overlay = MobileOverlay(activity)
+
     private fun beginLive(session: VoiceSession) {
         val host = MobileService.current
         if (!unlocked() || host == null || owner != null || host.session != null || !activity.mobileControlsEnabled()) {
@@ -74,6 +76,13 @@ class MobileModule(private val activity: Activity) {
         host.liveEvents(true)
         session.canShowReply = ::active
         session.setPaused = { if (it) pause() else resume() }
+        session.onOverlayUpdate = { main.post { overlay.updateState(paused) } }
+        overlay.attach(
+            host = host,
+            session = session,
+            onPause = { if (paused) resume() else pause() },
+            onEnd = { session.stop() },
+        )
         session.update?.invoke()
         try {
             if (!host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) session.stop()
@@ -231,6 +240,8 @@ class MobileModule(private val activity: Activity) {
             val action = systemAction(method)
             if (action != null) {
                 nodes.clear()
+                overlay.recordAction("⚙️ ${method.replace('_', ' ')}")
+                overlay.haptic()
                 if (host.performGlobalAction(action)) {
                     pending = result
                     observeAfterInput(host, result)
@@ -267,6 +278,8 @@ class MobileModule(private val activity: Activity) {
         if (method == "home" && audio != null) {
             val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             val target = activity.packageManager.resolveActivity(home, 0)?.activityInfo?.packageName
+            overlay.recordAction("🏠 Home")
+            overlay.haptic()
             navigate(host, target, result) {
                 host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             }
@@ -274,6 +287,8 @@ class MobileModule(private val activity: Activity) {
         }
         if (method == "return_to_go") {
             nodes.clear()
+            overlay.recordAction("🔙 Return to Go")
+            overlay.haptic()
             host.startActivity(Intent(host, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             pkg = activity.packageName
             if (audio != null) {
@@ -308,7 +323,7 @@ class MobileModule(private val activity: Activity) {
             }
             MobileGesture(host, previous, {
                 pending === result && !paused && !result.isDone && checkGrant() && previous == gestureFrame(host)
-            }) { error ->
+            }, overlay) { error ->
                 if (pending === result && !paused) {
                     if (error != null) {
                         completeObserved(host, result, JSONObject().put("error", error))
@@ -328,7 +343,9 @@ class MobileModule(private val activity: Activity) {
             pending = result
             val before = gestureFrame(host)
             val size = before.imageSize
+            overlay.hideIndicatorsForCapture()
             screen.capture(size, activity.resources.displayMetrics.densityDpi) { jpeg ->
+                overlay.restoreAfterCapture()
                 if (pending !== result || paused) return@capture
                 pending = null
                 if (!checkGrant() || audio !== live) {
@@ -423,9 +440,20 @@ class MobileModule(private val activity: Activity) {
         val started = SystemClock.uptimeMillis()
         val outcome = if (method == "back") {
             nodes.clear()
+            overlay.recordAction("🔙 Back")
+            overlay.haptic()
             if (host.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) NodeOutcome.ACCEPTED
             else NodeOutcome.REJECTED
-        } else nodes.perform(current, method, args)
+        } else nodes.perform(current, method, args) { bounds, label ->
+            val targetLabel = label?.take(28)?.let { " \"$it\"" }.orEmpty()
+            val symbol = when (method) {
+                "type" -> "✍️"
+                "swipe" -> "📜"
+                else -> "👆"
+            }
+            overlay.showBoundsIndicator(bounds, symbol)
+            overlay.recordAction("$symbol ${method.replaceFirstChar { it.uppercase() }}$targetLabel")
+        }
         if (audio == null) {
             if (outcome == null) result.fail("Stale node or unsupported action")
             else result.accept(outcome != NodeOutcome.REJECTED)
@@ -472,7 +500,7 @@ class MobileModule(private val activity: Activity) {
             val point = points.optJSONObject(completedTaps) ?: return stopTaps()
             val start = SystemClock.uptimeMillis()
             if (completedTaps == 0) firstStart = start
-            MobileGesture(host, initial, ::current) { error ->
+            MobileGesture(host, initial, ::current, overlay) { error ->
                 if (pending !== result || paused || result.isDone) return@MobileGesture
                 if (!active()) return@MobileGesture close()
                 if (error != null) return@MobileGesture stopTaps(error)
@@ -582,6 +610,8 @@ class MobileModule(private val activity: Activity) {
                 .put("accepted_count", completedTaps)
             waiting = { reply.complete(interrupted) }
         }
+        overlay.updateState(paused = true)
+        overlay.haptic()
         chatId?.let { activity.showChatControls(it, paused) }
     }
 
@@ -589,6 +619,8 @@ class MobileModule(private val activity: Activity) {
         if (!paused || !checkGrant() || pending?.isDone == true) return
         paused = false
         audio?.resumeInput()
+        overlay.updateState(paused = false)
+        overlay.haptic()
         chatId?.let { activity.showChatControls(it, paused) }
         val next = waiting
         waiting = null
@@ -621,6 +653,10 @@ class MobileModule(private val activity: Activity) {
 
     private fun launch(host: MobileService, info: ActivityInfo, result: Reply) {
         val target = info.packageName
+        val label = runCatching { info.loadLabel(activity.packageManager).toString().trim() }.getOrNull()
+            ?.takeIf { it.isNotEmpty() } ?: target
+        overlay.recordAction("📱 Open $label")
+        overlay.haptic()
         val intent = Intent.makeMainActivity(ComponentName(target, info.name))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         navigate(host, target, result) {
@@ -753,6 +789,12 @@ class MobileModule(private val activity: Activity) {
             val id = UUID.randomUUID().toString()
             chatId = id
             activity.showChatControls(id, paused)
+            overlay.attach(
+                host = host,
+                session = null,
+                onPause = { if (paused) resume() else pause() },
+                onEnd = { close() },
+            )
             launch(host, info, result)
         }
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).apply {
@@ -782,6 +824,7 @@ class MobileModule(private val activity: Activity) {
 
     fun close() {
         main.removeCallbacksAndMessages(null)
+        overlay.detach()
         dialog?.dismiss()
         dialog = null
         chatRevocation?.let { activity.unregisterReceiver(it) }
@@ -797,6 +840,7 @@ class MobileModule(private val activity: Activity) {
         wake = null
         audio?.canShowReply = null
         audio?.setPaused = null
+        audio?.onOverlayUpdate = null
         audio = null
         paused = false
         waiting = null
