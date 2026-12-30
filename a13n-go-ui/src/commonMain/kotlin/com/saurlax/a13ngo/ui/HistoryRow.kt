@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -81,6 +82,21 @@ private fun HistoryGlyph(
 }
 
 @Composable
+internal fun HistoryMenuButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        Modifier.size(24.dp).semantics { contentDescription = label; if (!enabled) disabled() }
+            .rowAction(enabled = enabled, radius = 6.dp, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(16.dp)) {
+            for (i in -1..1) drawCircle(color, 1.25.dp.toPx(), center + Offset(i * 5.dp.toPx(), 0f),
+                alpha = if (enabled) 1f else .38f)
+        }
+    }
+}
+
+@Composable
 internal fun HistoryActions(
     row: HistoryThread,
     enabled: Boolean,
@@ -92,7 +108,8 @@ internal fun HistoryActions(
     val label = stringResource(Res.string.chat_actions, row.thread.title ?: stringResource(Res.string.chat_new))
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(
+        if (LocalDesktopUi.current) HistoryMenuButton(label, enabled) { expanded = true }
+        else IconButton(
             onClick = { expanded = true },
             enabled = enabled,
             modifier = Modifier.size(36.dp).semantics { contentDescription = label },

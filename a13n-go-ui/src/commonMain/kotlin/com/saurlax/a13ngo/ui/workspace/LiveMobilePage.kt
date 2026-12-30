@@ -2,14 +2,12 @@ package com.saurlax.a13ngo.ui.workspace
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.WorkspaceMark
@@ -77,7 +75,7 @@ fun LiveMobilePage(
                             }
                         }
                         Row(
-                            Modifier.fillMaxWidth().toggleable(playback, enabled = canEdit, role = Role.Switch) { playback = it }
+                            Modifier.fillMaxWidth().switchAction(playback, enabled = canEdit) { playback = it }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),

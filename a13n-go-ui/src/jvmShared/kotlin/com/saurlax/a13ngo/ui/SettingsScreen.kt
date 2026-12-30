@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -14,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -120,7 +118,7 @@ internal fun SettingsScreen(state: WorkbenchState, keyboardSend: Boolean, onThre
                                     { state.appearance = it; host.appearanceChanged?.invoke(it) }, settingsScroll,
                                     sendPreference = {
                                         if (keyboardSend) Row(
-                                            Modifier.fillMaxWidth().toggleable(state.enterToSend, role = Role.Switch) { state.enterToSend = it }
+                                            Modifier.fillMaxWidth().switchAction(state.enterToSend) { state.enterToSend = it }
                                                 .padding(horizontal = 12.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Text(stringResource(Res.string.enter_to_send), Modifier.weight(1f))

@@ -15,6 +15,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import com.saurlax.a13ngo.ui.ChatControl
 import com.saurlax.a13ngo.ui.ControlIcon
+import com.saurlax.a13ngo.ui.HistoryMenuButton
 import com.saurlax.a13ngo.ui.LocalDesktopUi
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -99,9 +100,12 @@ internal fun HistoryDisplayMenu(
 ) {
     var showing by remember { mutableStateOf(false) }
     val displayLabel = stringResource(Res.string.chat_history_display)
-    Box(Modifier.fillMaxWidth().padding(end = 12.dp), contentAlignment = Alignment.CenterEnd) {
+    val desktop = LocalDesktopUi.current
+    val inset = if (desktop) Modifier.heightIn(min = 32.dp).padding(end = 4.dp) else Modifier.padding(end = 12.dp)
+    Box(Modifier.fillMaxWidth().then(inset), contentAlignment = Alignment.CenterEnd) {
         Box {
-            TextButton(
+            if (desktop) HistoryMenuButton(displayLabel) { showing = true }
+            else TextButton(
                 onClick = { showing = true },
                 modifier = Modifier.size(36.dp).semantics { contentDescription = displayLabel },
                 contentPadding = PaddingValues(0.dp),
@@ -109,7 +113,6 @@ internal fun HistoryDisplayMenu(
                 Text("•••", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
             WorkspaceDropdown(expanded = showing, onDismissRequest = { showing = false }) {
-                val desktop = LocalDesktopUi.current
                 HistoryMenuLabel(Res.string.chat_history_group_by)
                 HistoryGrouping.entries.forEach { mode ->
                     WorkspaceMenuItem(

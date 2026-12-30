@@ -2,13 +2,11 @@ package com.saurlax.a13ngo.ui.workspace
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -43,7 +41,7 @@ fun NotificationSettings(
 
 @Composable
 private fun NoticeToggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change).padding(horizontal = 12.dp, vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().switchAction(checked, change = change).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end = 12.dp))
         WorkspaceSwitch(checked, onCheckedChange = null)

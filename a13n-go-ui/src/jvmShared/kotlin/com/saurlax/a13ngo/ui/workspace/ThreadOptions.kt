@@ -253,7 +253,7 @@ private fun RetryIssue(issue: ChatIssue, retry: () -> Unit) {
 
 @Composable
 private fun Toggle(label: StringResource, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Switch, onValueChange = change).padding(horizontal = 8.dp),
+    Row(Modifier.fillMaxWidth().switchAction(checked, enabled, change).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(label), Modifier.weight(1f))
         WorkspaceSwitch(checked, onCheckedChange = null, enabled = enabled)
