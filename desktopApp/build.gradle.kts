@@ -64,8 +64,10 @@ val prepareDesktopRuntime by tasks.registering(Exec::class) {
 }
 
 tasks.withType<JavaExec>().configureEach {
-    if (name == "run") {
-        dependsOn(prepareDesktopRuntime)
-        environment("A13N_HUI_PYTHON", rootProject.file(".runtime/desktop-venv/bin/python").absolutePath)
-    }
+    if (name != "run") return@configureEach
+    if (!providers.environmentVariable("A13N_HUI_COMMAND").orNull.isNullOrBlank() ||
+        !providers.environmentVariable("A13N_HUI_PYTHON").orNull.isNullOrBlank()
+    ) return@configureEach
+    dependsOn(prepareDesktopRuntime)
+    environment("A13N_HUI_PYTHON", rootProject.file(".runtime/desktop-venv/bin/python").absolutePath)
 }
