@@ -180,6 +180,24 @@ fresh key on each launch.
 
 See the [a13n-go plugin specification](spec/README.md) for native modules and permissions.
 
+## Desktop development
+
+The desktop host starts a local Harness UI runtime automatically. Each checkout
+uses a profile derived from its absolute checkout path, so multiple worktrees
+can run independently without sharing HUI state or ports. The runtime is
+created in the checkout's ignored `.runtime/desktop-venv` directory and is
+installed on demand with `uv`.
+
+```sh
+./gradlew :desktopApp:run
+```
+
+Use `A13N_GO_PROFILE=/path/to/profile` to select an explicit profile. Use
+`A13N_HUI_PYTHON=/path/to/python` to provide an existing Python environment;
+otherwise the Gradle task provisions Python 3.13 and
+`a13n-harness-ui>=0.63,<0.65`. `A13N_HUI_COMMAND` can override the executable
+prefix when the local runtime is provided by a packaged launcher.
+
 ## Releases
 
 Publish a GitHub Release with a tag such as `v0.1.0` or `v0.2.0-rc.1`.
