@@ -16,12 +16,12 @@ internal val LocalWindowTitleBar = staticCompositionLocalOf<WindowTitleBar?> { n
 internal val WorkspaceHeaderHeight = 50.dp
 
 @Composable
-internal fun WorkspaceHeader(leading: Boolean, content: @Composable RowScope.() -> Unit) {
+internal fun WorkspaceHeader(leading: Boolean, draggable: Boolean = true, content: @Composable RowScope.() -> Unit) {
     val bar = LocalWindowTitleBar.current
     val start = if (leading && bar != null) maxOf(8.dp, bar.leadingInset) else 8.dp
     val controlsHeight = bar?.controlsHeight ?: WorkspaceHeaderHeight
     Box(Modifier.fillMaxWidth().height(maxOf(38.dp, controlsHeight))) {
-        bar?.dragArea?.invoke()
+        if (draggable) bar?.dragArea?.invoke()
         Row(
             Modifier.fillMaxWidth().height(controlsHeight).padding(start = start, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,7 +11,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.resources.*
 import com.saurlax.a13ngo.ui.workspace.*
@@ -26,7 +33,10 @@ private enum class View(val title: StringResource, val hint: StringResource, val
     Work(Res.string.side_work, Res.string.side_work_hint, ChatControl.Memory),
 }
 
+private val TabSpacing = 4.dp
+
 private class Tab {
+    var width = 0
     var view by mutableStateOf<View?>(null)
     val locations = mutableStateListOf<FilesLocation>()
 }
@@ -39,12 +49,46 @@ private class SupportTabs {
         current = Tab().also { tabs.add(it) }
     }
 
+    fun reorder(tab: Tab, offset: Float, spacing: Int): Float {
+        var remaining = offset
+        val step = if (offset > 0) 1 else -1
+        var index = tabs.indexOf(tab)
+        while (index + step in tabs.indices) {
+            val distance = tabs[index + step].width + spacing
+            if (remaining * step <= distance / 2f) break
+            tabs.add(index + step, tabs.removeAt(index))
+            index += step
+            remaining -= step * distance
+        }
+        return remaining
+    }
+
     fun remove(tab: Tab) {
         val index = tabs.indexOf(tab)
         tabs.remove(tab)
         if (tabs.isEmpty()) add()
         else if (tab == current) current = tabs[minOf(index, tabs.lastIndex)]
     }
+}
+
+@Composable
+private fun Modifier.dragTab(model: SupportTabs, tab: Tab): Modifier {
+    var offset by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    return onSizeChanged { tab.width = it.width }
+        .zIndex(if (dragging) 1f else 0f)
+        .pointerInput(tab, direction) {
+            val spacing = TabSpacing.roundToPx()
+            detectHorizontalDragGestures(
+                onDragStart = { dragging = true },
+                onDragCancel = { dragging = false; offset = 0f },
+                onDragEnd = { dragging = false; offset = 0f },
+            ) { _, delta ->
+                offset = direction * model.reorder(tab, direction * (offset + delta), spacing)
+            }
+        }
+        .graphicsLayer { translationX = offset }
 }
 
 private val LocalTabs = staticCompositionLocalOf<SupportTabs> { error("Missing workspace") }
@@ -67,12 +111,13 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
     WorkspaceBackHandler(overlay) { state.supportOpen = false }
     Surface(Modifier.fillMaxSize()) {
         Column {
-            WorkspaceHeader(leading = overlay) {
-                Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            WorkspaceHeader(leading = overlay, draggable = false) {
+                Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(TabSpacing), verticalAlignment = Alignment.CenterVertically) {
                     for (tab in model.tabs) key(tab) {
                         val view = tab.view
+                        val drag = if (LocalDesktopUi.current) Modifier.dragTab(model, tab) else Modifier
                         Surface(
-                            modifier = Modifier.rowAction(enabled = active != tab) { model.current = tab },
+                            modifier = drag.rowAction(enabled = active != tab) { model.current = tab },
                             color = if (active == tab) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(8.dp),
                         ) {

@@ -15,6 +15,8 @@ static void observeWorkspace(void) {
         [center removeObserver:observer];
         observer = nil;
         NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"Workspace"];
+        // Compose owns title-bar hit testing, including draggable tabs and buttons.
+        window.movable = NO;
         window.toolbarStyle = NSWindowToolbarStyleUnifiedCompact;
         window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
         window.toolbar = toolbar;
