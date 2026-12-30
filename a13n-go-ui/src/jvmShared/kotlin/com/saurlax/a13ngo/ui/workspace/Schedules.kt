@@ -41,7 +41,7 @@ private fun schedulePages(api: WorkspaceApi, path: String) = WorkspaceItems { cu
 }
 
 @Composable
-internal fun NativeSchedules(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit): Unit = key(api) {
+internal fun NativeSchedules(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit, showTitle: Boolean = false): Unit = key(api) {
     val schedules = remember { schedulePages(api, schedulePath) }
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<JSONObject?>(null) }
@@ -50,7 +50,8 @@ internal fun NativeSchedules(api: WorkspaceApi, onThread: (WorkspaceThread) -> U
     LaunchedEffect(schedules) { schedules.load() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.End) {
+            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (showTitle) Text(stringResource(Res.string.nav_schedules), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             Button(onClick = { editing = true }, enabled = !schedules.busy) { Text(stringResource(Res.string.sch_create)) }
         }
         ScheduleList(schedules, Res.string.schedule_empty, "schedule_id") { row ->

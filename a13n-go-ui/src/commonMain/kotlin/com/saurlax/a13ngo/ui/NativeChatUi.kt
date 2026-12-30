@@ -82,7 +82,7 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
     val focus = remember { FocusRequester() }
     var expanded by remember { mutableStateOf(true) }
     var supportWidth by remember { mutableStateOf(390.dp) }
-    var width by remember { mutableStateOf(264.dp) }
+    var width by remember { mutableStateOf(220.dp) }
     val density = LocalDensity.current
     LaunchedEffect(Unit) {
         state.refresh()
@@ -94,8 +94,10 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
         val compact = maxWidth <= 760.dp
         val short = maxHeight < 360.dp
         val drawer = key(compact) { rememberDrawerState(DrawerValue.Closed) }
-        val split = state.supportOpen && maxWidth >= 820.dp
-        val overlay = state.supportOpen && !split
+        val section = keyboardSend && state.showingSection
+        val support = state.supportOpen && !section
+        val split = support && maxWidth >= 820.dp
+        val overlay = support && !split
         val pinned = !compact && expanded && (!split || maxWidth >= width + 800.dp)
         val available = maxWidth - if (pinned) width else 0.dp
         val rightWidth = minOf(supportWidth, available - 440.dp)
@@ -118,7 +120,8 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
             else scope.launch { if (drawer.isOpen) drawer.close() else drawer.open() }
         }
         val shortcuts = Modifier.onPreviewKeyEvent {
-            if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && overlay) { state.supportOpen = false; true }
+            if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && section && !drawer.isOpen) { state.panel = null; true }
+            else if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && overlay) { state.supportOpen = false; true }
             else if (it.type == KeyEventType.KeyDown && it.key == Key.Escape && compact && drawer.isOpen) { hide(); true }
             else if (it.type != KeyEventType.KeyDown || !(it.isCtrlPressed || it.isMetaPressed) || state.writing) false
             else when (it.key) {
@@ -130,8 +133,8 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
             }
         }.focusRequester(focus).focusable()
         val sidebar: @Composable () -> Unit = {
-            ChatSidebar(state, ::hide, ::open, compact, Modifier.width(if (compact) 280.dp else minOf(width, maximum)),
-                onHistoryNavigation = { if (compact) hide() })
+            ChatSidebar(state, ::hide, ::open, compact, keyboardSend, Modifier.width(if (compact) 280.dp else minOf(width, maximum)),
+                workspaceLabel = workspaceLabel, onHistoryNavigation = { if (compact) hide() })
         }
         val content: @Composable () -> Unit = {
             Row(Modifier.fillMaxSize()) {
@@ -145,7 +148,13 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
                             }, Orientation.Horizontal))
                     }
                 }
-                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (section) Column(Modifier.weight(1f).fillMaxHeight()) {
+                    WorkspaceHeader(leading = !pinned) {
+                        if (!pinned) PanelButton(stringResource(Res.string.nav_show), ::toggleSidebar)
+                        ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back)) { state.panel = null }
+                    }
+                    WorkspacePanels(state, keyboardSend, ::open)
+                } else Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     WorkspaceHeader(leading = !pinned) {
                         if (!pinned) PanelButton(stringResource(Res.string.nav_show), ::toggleSidebar)
                         if (inlineNavigation) HistoryNavigation(state)
@@ -154,7 +163,7 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
                         Box(if (integrated) title else title.pointerInput(state) {
                             detectTapGestures(onDoubleTap = { if (!state.writing) state.openWorkspace() })
                         }, contentAlignment = Alignment.CenterStart) {
-                            Text(thread?.displayTitle.orEmpty(), Modifier.padding(horizontal = 10.dp),
+                            Text(thread?.displayTitle ?: stringResource(Res.string.chat_new), Modifier.padding(horizontal = 10.dp),
                                 style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (!state.supportOpen) ActionIcon(ChatControl.Support, stringResource(Res.string.support_open)) {
@@ -172,7 +181,7 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) {
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Conversation(state, workspaceLabel, narrowChat, short, keyboardSend)
+                            Conversation(state, narrowChat, short, keyboardSend)
                         }
                     }
                 }
@@ -191,8 +200,8 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
         }
         val chat = rememberSaveableStateHolder()
         val settings = state.panel == Panel.Settings
-        LaunchedEffect(settings) {
-            if (settings && drawer.isOpen) drawer.snapTo(DrawerValue.Closed)
+        LaunchedEffect(settings, section) {
+            if ((settings || section) && drawer.isOpen) drawer.snapTo(DrawerValue.Closed)
         }
         WorkspaceContent(state, compact && drawer.isOpen, ::hide) {
             if (!settings) chat.SaveableStateProvider("chat") {
@@ -204,15 +213,15 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
                 }
                 if (overlay) SupportPane(state, true)
             }
-            WorkspacePanels(state, keyboardSend, ::open)
+            if (!section) WorkspacePanels(state, keyboardSend, ::open)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.Conversation(state: WorkbenchState, workspace: String, compact: Boolean, short: Boolean, keyboardSend: Boolean) {
+private fun ColumnScope.Conversation(state: WorkbenchState, compact: Boolean, short: Boolean, keyboardSend: Boolean) {
     val thread = state.selected
-    val column = Modifier.padding(horizontal = if (compact) 16.dp else 42.dp).widthIn(max = 800.dp).fillMaxWidth()
+    val column = Modifier.padding(horizontal = if (compact) 16.dp else 42.dp).widthIn(max = 748.dp).fillMaxWidth()
     state.issue?.let { issue ->
         Row(column, verticalAlignment = Alignment.CenterVertically) {
             Text(issue, Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
@@ -229,7 +238,7 @@ private fun ColumnScope.Conversation(state: WorkbenchState, workspace: String, c
                 ControlIcon(ChatControl.Folder)
                 Spacer(Modifier.width(7.dp))
                 val project = state.project
-                Text(project?.name ?: workspace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(project?.name ?: stringResource(Res.string.thopt_no_project), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ControlIcon(ChatControl.Down)
             }
             Spacer(Modifier.height(8.dp))
@@ -240,9 +249,9 @@ private fun ColumnScope.Conversation(state: WorkbenchState, workspace: String, c
         }
     }
     if (state.catalog.needsSetup) {
-        Row(column.padding(bottom = 10.dp), horizontalArrangement = Arrangement.Center,
+        Row(column.padding(bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Button({ state.panel = Panel.Setup }) { Text(stringResource(Res.string.setup_workspace)) }
+            TextButton({ state.panel = Panel.Setup }) { Text(stringResource(Res.string.setup_workspace)) }
         }
     }
     if (thread != null) key(thread.id) {

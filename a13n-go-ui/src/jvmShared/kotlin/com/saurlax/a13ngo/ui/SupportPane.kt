@@ -94,7 +94,7 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
             HorizontalDivider()
             key(active) {
                 when (val view = active.view) {
-                    null -> PaneData(load = {
+                    null -> PaneData(centered = true, load = {
                         val features = api.request("/api/status").getJSONObject("features")
                         val browser = features.optBoolean("browser") && (selected == null ||
                             api.request("/api/threads/" + encodePath(selected.id)).getJSONObject("thread")
@@ -182,7 +182,7 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
 
 @Composable
 private fun <T : Any> PaneData(
-    title: StringResource? = null, running: Boolean = false,
+    title: StringResource? = null, running: Boolean = false, centered: Boolean = false,
     load: suspend () -> T, content: @Composable (T) -> Unit,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
@@ -192,7 +192,8 @@ private fun <T : Any> PaneData(
         issue = null
         chatRequest({ issue = it }) { body = load() }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 16.dp),
+        verticalArrangement = if (centered) Arrangement.Center else Arrangement.Top) {
         if (title != null || issue != null) Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title?.let { stringResource(it) }.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton({ attempt++ }) { Text(stringResource(Res.string.ext_refresh)) }

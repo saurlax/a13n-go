@@ -468,7 +468,7 @@
     <string name="chat_history_days">%1$dd</string>
     <string name="chat_new">New conversation</string>
     <string name="chat_open_web">Open Web UI</string>
-    <string name="chat_welcome">What are we working on?</string>
+    <string name="chat_welcome">How can I help?</string>
     <string name="native_setup_title">Connect a model</string>
     <string name="native_setup_hint">Choose a provider and model for chat.</string>
     <string name="live_add">Add realtime model</string>
@@ -511,6 +511,7 @@
     <string name="chat_http_error">Harness returned HTTP %1$d.</string>
     <string name="chat_leave">Leave workspace</string>
     <string name="chat_access_denied">Harness denied access. Check the workspace API key.</string>
+    <string name="nav_new">New</string>
     <string name="nav_search">Search</string>
     <string name="nav_inbox">Inbox</string>
     <string name="nav_schedules">Schedules</string>
@@ -540,8 +541,9 @@
     <string name="settings_workspace">Workspace</string>
     <string name="settings_version">Harness UI %1$s</string>
     <string name="workspace_new_configured">New chat with settings</string>
-    <string name="workspace_connections">Models and agents</string>
-    <string name="workspace_defaults">Workspace defaults</string>
+    <string name="settings_personal">Personal</string>
+    <string name="settings_resources">Resources</string>
+    <string name="workspace_defaults">Defaults</string>
     <string name="workspace_shares">Shared links</string>
     <string name="workspace_files">Files and changes</string>
     <string name="workspace_profiles">Environment profiles</string>

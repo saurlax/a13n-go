@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -99,10 +100,10 @@ internal fun HistoryDisplayMenu(
         Box {
             TextButton(
                 onClick = { showing = true },
-                modifier = Modifier.semantics { contentDescription = displayLabel },
+                modifier = Modifier.size(36.dp).semantics { contentDescription = displayLabel },
+                contentPadding = PaddingValues(0.dp),
             ) {
-                Text(stringResource(grouping.label), style = MaterialTheme.typography.labelMedium)
-                HistoryCaret(expanded = true)
+                Text("•••", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
             DropdownMenu(expanded = showing, onDismissRequest = { showing = false }) {
                 HistoryMenuLabel(Res.string.chat_history_group_by)

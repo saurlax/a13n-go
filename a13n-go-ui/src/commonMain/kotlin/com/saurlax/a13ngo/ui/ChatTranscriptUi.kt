@@ -138,13 +138,13 @@ internal fun ChatComposer(
     val draft = state.draft
     val enabled = state.canSend
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
     var focused by remember { mutableStateOf(false) }
     val canSend = enabled && draft.hasContent && draft.attachments?.ready != false && !state.catalog.needsSetup
     val placeholder = stringResource(Res.string.composer_hint)
     Column(modifier.background(colors.surface, shape)
         .border(1.dp, if (focused) colors.onSurface.copy(alpha = .32f) else colors.outlineVariant, shape)
-        .padding(horizontal = 8.dp, vertical = 8.dp)) {
+        .padding(horizontal = 6.dp, vertical = if (keyboardSend) 4.dp else 8.dp)) {
         draft.attachments?.Previews()
         if (draft.files.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
             draft.files.forEach { file ->
@@ -158,7 +158,7 @@ internal fun ChatComposer(
         key(draft) {
             BasicTextField(
                 draft.text, { draft.text = it },
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (keyboardSend) 4.dp else 8.dp)
                     .semantics { contentDescription = placeholder }
                     .onFocusChanged { focused = it.isFocused }
                     .onPreviewKeyEvent {
@@ -182,7 +182,12 @@ internal fun ChatComposer(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (draft.attachments == null) ActionIcon(ChatControl.Plus, stringResource(Res.string.add_attachment), enabled && draft.files.size < 8, state::attach)
             else draft.attachments.Picker(enabled)
-            Box(Modifier.weight(1f)) {
+            if (state.selected == null) {
+                ActionIcon(ChatControl.Settings, stringResource(Res.string.workspace_new_configured), !state.writing) {
+                    state.panel = if (state.catalog.needsSetup) Panel.Setup else Panel.NewChat
+                }
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 ComposerSettings(state)
             }
             if (state.writing || state.readingFile) Note(if (state.readingFile) stringResource(Res.string.reading_file) else stringResource(Res.string.working_status))

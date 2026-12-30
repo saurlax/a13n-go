@@ -73,6 +73,15 @@ internal actual fun WorkspacePanels(state: WorkbenchState, keyboardSend: Boolean
         }
         return
     }
+    if (keyboardSend && state.showingSection) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 20.dp), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 792.dp).fillMaxSize()) {
+                if (panel == Panel.Inbox) NativeInbox(api, ::show, showTitle = true)
+                else NativeSchedules(api, ::show, showTitle = true)
+            }
+        }
+        return
+    }
     if (panel == Panel.Settings) {
         SettingsScreen(state, keyboardSend, ::show)
         return
@@ -108,13 +117,15 @@ internal actual fun WorkspacePanels(state: WorkbenchState, keyboardSend: Boolean
             properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = !state.publishing),
         ) {
             CompositionLocalProvider(LocalDesktopBack provides backHandlers) {
-                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val search = panel == Panel.Search
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = if (search) Alignment.TopCenter else Alignment.Center) {
                     Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { dismiss() } })
                     val compact = maxWidth < 600.dp
                     val padding = if (compact && !simple) 0.dp else 16.dp
-                    val size = if (simple) Modifier.widthIn(max = 540.dp).fillMaxWidth()
+                    val size = if (search) Modifier.padding(top = minOf(64.dp, maxHeight / 10)).widthIn(max = 520.dp).fillMaxWidth()
+                        else if (simple) Modifier.widthIn(max = 540.dp).fillMaxWidth()
                         else Modifier.sizeIn(maxWidth = 840.dp, maxHeight = 840.dp).fillMaxSize()
-                    Surface(Modifier.padding(padding).then(size), shape = RoundedCornerShape(if (padding == 0.dp) 0.dp else 18.dp)) {
+                    Surface(Modifier.padding(padding).then(size), shape = RoundedCornerShape(if (padding == 0.dp) 0.dp else if (search) 12.dp else 18.dp)) {
                         val mode = setup
                         when {
                             mode != null -> Column {
@@ -133,11 +144,11 @@ internal actual fun WorkspacePanels(state: WorkbenchState, keyboardSend: Boolean
                                         show(created)
                                     })
                             }
+                            search -> Column { SearchPage(state, false, open, ::close) }
                             simple -> Column(Modifier.padding(12.dp)) {
                                 Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     val title = when (panel) {
                                         Panel.Archive -> stringResource(Res.string.archive_title)
-                                        Panel.Search -> stringResource(Res.string.nav_search)
                                         Panel.Project -> stringResource(Res.string.choose_project)
                                         else -> stringResource(Res.string.nav_drafts)
                                     }
@@ -146,7 +157,7 @@ internal actual fun WorkspacePanels(state: WorkbenchState, keyboardSend: Boolean
                                 }
                                 when (panel) {
                                     Panel.Project -> ProjectPicker(state)
-                                    Panel.Search, Panel.Archive -> SearchPage(state, panel == Panel.Archive, open)
+                                    Panel.Archive -> SearchPage(state, true, open)
                                     else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
                                         state.drafts.forEach { (id, draft) ->
                                             if (draft.hasContent) item {

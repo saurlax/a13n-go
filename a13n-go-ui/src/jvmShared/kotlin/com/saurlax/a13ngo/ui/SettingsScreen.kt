@@ -16,6 +16,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.saurlax.a13ngo.ui.resources.*
 import com.saurlax.a13ngo.ui.workspace.*
 import org.jetbrains.compose.resources.StringResource
@@ -68,14 +69,14 @@ internal fun SettingsScreen(state: WorkbenchState, keyboardSend: Boolean, onThre
             Row(Modifier.fillMaxSize()) {
                 if (showNavigation) {
                     val colors = MaterialTheme.colorScheme
-                    Column((if (wide) Modifier.width(264.dp) else Modifier.fillMaxWidth())
+                    Column((if (wide) Modifier.width(220.dp) else Modifier.fillMaxWidth())
                         .fillMaxHeight().background(colors.surfaceVariant)) {
                         WorkspaceHeader(leading = true) {
                             ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back), !state.publishing, ::close)
                             Text(stringResource(Res.string.nav_settings), Modifier.padding(start = 8.dp),
                                 style = MaterialTheme.typography.titleMedium)
                         }
-                        Column(Modifier.verticalScroll(navigationScroll).padding(10.dp)) {
+                        Column(Modifier.verticalScroll(navigationScroll).padding(8.dp)) {
                             SettingsNavigation(wide, stack.firstOrNull()?.tool, mode, !state.publishing,
                                 select = { tool ->
                                     setup = null
@@ -139,7 +140,7 @@ private fun SettingsNavigation(
 ) {
     @Composable
     fun heading(label: StringResource) {
-        Text(stringResource(label), Modifier.padding(start = 12.dp, top = 18.dp, bottom = 6.dp),
+        Text(stringResource(label), Modifier.padding(start = 8.dp, top = 14.dp, bottom = 6.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
     }
     @Composable
@@ -147,34 +148,35 @@ private fun SettingsNavigation(
         val active = wide && if (setup == SetupMode.Realtime) addRealtime else !addRealtime && current == tool
         val colors = MaterialTheme.colorScheme
         val label = if (addRealtime) Res.string.live_add else tool?.title ?: Res.string.settings_preferences
-        Row(Modifier.fillMaxWidth().semantics { selected = active }
+        Row(Modifier.fillMaxWidth().padding(vertical = 1.dp).semantics { selected = active }
             .background(if (active) colors.primaryContainer else colors.surfaceVariant, RoundedCornerShape(8.dp))
             .rowAction(enabled && (!active || setup == SetupMode.Model)) {
                 if (addRealtime) realtime() else select(tool)
-            }.heightIn(min = if (wide) 40.dp else 48.dp).padding(horizontal = 12.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            ControlIcon(icon)
-            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            }.heightIn(min = if (wide) 30.dp else 48.dp).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ControlIcon(icon, size = if (wide) 16.dp else 18.dp)
+            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontSize = if (wide) 13.sp else 14.sp)
             if (!wide) ControlIcon(ChatControl.Right, colors.onSurfaceVariant)
         }
     }
+    heading(Res.string.settings_personal)
     entry(null, ChatControl.Settings)
-    heading(Res.string.workspace_connections)
+    if (LocalWorkspaceHost.current.notifications != null) entry(WorkspaceTool.Notifications, ChatControl.Inbox)
+    heading(Res.string.settings_workspace)
+    entry(WorkspaceTool.Defaults, ChatControl.Settings)
+    entry(WorkspaceTool.Memory, ChatControl.Memory)
+    heading(Res.string.settings_resources)
+    entry(WorkspaceTool.Agents, ChatControl.Agent)
     entry(WorkspaceTool.Models, ChatControl.Model)
     if (LocalWorkspaceHost.current.saveRealtimeModel != null) entry(null, ChatControl.Plus, true)
     entry(WorkspaceTool.Accounts, ChatControl.Key)
-    entry(WorkspaceTool.Agents, ChatControl.Agent)
-    entry(WorkspaceTool.Defaults, ChatControl.Settings)
-    heading(Res.string.settings_workspace)
-    entry(WorkspaceTool.Projects, ChatControl.Folder)
-    entry(WorkspaceTool.Files, ChatControl.Draft)
+    entry(WorkspaceTool.Mcp, ChatControl.Plug)
     entry(WorkspaceTool.Environments, ChatControl.Terminal)
-    entry(WorkspaceTool.Shares, ChatControl.Link)
-    entry(WorkspaceTool.Memory, ChatControl.Memory)
     heading(Res.string.workspace_extensions)
     entry(WorkspaceTool.Skills, ChatControl.Fast)
-    entry(WorkspaceTool.Mcp, ChatControl.Plug)
+    entry(WorkspaceTool.Projects, ChatControl.Folder)
+    entry(WorkspaceTool.Files, ChatControl.Draft)
+    entry(WorkspaceTool.Shares, ChatControl.Link)
     heading(Res.string.workspace_activity)
     entry(WorkspaceTool.Usage, ChatControl.Usage)
-    if (LocalWorkspaceHost.current.notifications != null) entry(WorkspaceTool.Notifications, ChatControl.Inbox)
 }
