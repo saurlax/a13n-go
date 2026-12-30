@@ -2,16 +2,13 @@ package com.saurlax.a13ngo.desktop
 
 import com.saurlax.a13ngo.hui.HuiClient
 import com.saurlax.a13ngo.hui.HuiEndpoint
-import java.io.BufferedReader
 import java.io.IOException
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
-import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -20,8 +17,7 @@ import kotlin.io.path.writeText
 class DesktopRuntime(
     private val profile: Path = defaultProfile(),
 ) : AutoCloseable {
-    private var executor: ExecutorService? = null
-    private var process: Process? = null
+    @Volatile private var process: Process? = null
 
     val profilePath: Path get() = profile
 
@@ -51,12 +47,22 @@ class DesktopRuntime(
             .start()
         process = child
         val output = StringBuilder()
-        executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "a13n-go-hui-output").apply { isDaemon = true }
-        }
-        executor!!.submit {
-            child.inputStream.bufferedReader(StandardCharsets.UTF_8).use(BufferedReader::readLines).forEach { line ->
-                synchronized(output) { output.append(line).append('\n') }
+        val reader = thread(name = "a13n-go-hui-output", isDaemon = true) {
+            try {
+                child.inputStream.reader(StandardCharsets.UTF_8).use { stream ->
+                    val buffer = CharArray(2048)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        synchronized(output) {
+                            output.append(buffer, 0, count)
+                            if (output.length > 4000) output.delete(0, output.length - 4000)
+                        }
+                    }
+                }
+            } catch (failure: IOException) {
+                // Process.destroy closes the pipe during shutdown.
+                if (child.isAlive && process === child) throw failure
             }
         }
 
@@ -64,27 +70,19 @@ class DesktopRuntime(
         try {
             awaitReady(child, endpoint)
         } catch (failure: Throwable) {
-            child.destroyForcibly()
             process = null
-            shutdownExecutor()
-            throw IOException("HUI failed to start.\n${synchronized(output) { output.toString().takeLast(4000) }}", failure)
+            child.destroyForcibly()
+            reader.join(1000)
+            throw IOException("HUI failed to start.\n${synchronized(output) { output.toString() }}", failure)
         }
         return endpoint
     }
 
     override fun close() {
-        val child = process
+        val child = process ?: return
         process = null
-        if (child != null) {
-            child.destroy()
-            if (!child.waitFor(5, TimeUnit.SECONDS)) child.destroyForcibly()
-        }
-        shutdownExecutor()
-    }
-
-    private fun shutdownExecutor() {
-        executor?.shutdownNow()
-        executor = null
+        child.destroy()
+        if (!child.waitFor(5, TimeUnit.SECONDS)) child.destroyForcibly()
     }
 
     private fun awaitReady(child: Process, endpoint: HuiEndpoint) {
