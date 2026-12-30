@@ -30,7 +30,7 @@ fun FrameWindowScope.DesktopWindowContent(state: WindowState, content: @Composab
     val bar = remember(window, fullscreen) {
         // Plain JVM launches from the IDE have no NSToolbar.
         WindowTitleBar(
-            leadingInset = if (fullscreen) 0.dp else 84.dp,
+            leadingInset = if (fullscreen) 0.dp else 76.dp,
             controlsHeight = if (fullscreen) 38.dp else nativeHeight ?: 28.dp,
         ) {
             if (!fullscreen) WindowDraggableArea(Modifier.fillMaxSize().pointerInput(state) {
