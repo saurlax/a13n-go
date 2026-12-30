@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -80,7 +81,7 @@ internal fun SearchPage(state: WorkbenchState, archived: Boolean, open: (ChatThr
         items(results.items, key = { it.id }) { thread ->
             SearchResult(state, thread) { open(thread) }
         }
-        results.next?.let { next -> item { TextButton({ cursor = next }, enabled = !loading) { Text(stringResource(Res.string.workspace_load_more)) } } }
+        results.next?.let { next -> item { A13nTextButton({ cursor = next }, enabled = !loading) { Text(stringResource(Res.string.workspace_load_more)) } } }
     }
 }
 

@@ -1,5 +1,10 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
+import com.saurlax.a13ngo.ui.components.A13nIconButton
+import com.saurlax.a13ngo.ui.components.A13nSize
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -18,7 +23,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -84,11 +88,7 @@ private fun HistoryGlyph(
 @Composable
 internal fun HistoryMenuButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Box(
-        Modifier.size(24.dp).semantics { contentDescription = label; if (!enabled) disabled() }
-            .rowAction(enabled = enabled, radius = 6.dp, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+    A13nIconButton(label, onClick, enabled, size = A13nSize.Small) {
         Canvas(Modifier.size(16.dp)) {
             for (i in -1..1) drawCircle(color, 1.25.dp.toPx(), center + Offset(i * 5.dp.toPx(), 0f),
                 alpha = if (enabled) 1f else .38f)
@@ -109,17 +109,13 @@ internal fun HistoryActions(
     var expanded by remember { mutableStateOf(false) }
     Box {
         if (LocalDesktopUi.current) HistoryMenuButton(label, enabled) { expanded = true }
-        else IconButton(
-            onClick = { expanded = true },
-            enabled = enabled,
-            modifier = Modifier.size(36.dp).semantics { contentDescription = label },
-        ) {
+        else A13nIconButton(label, { expanded = true }, enabled, modifier = Modifier.size(36.dp)) {
             val color = LocalContentColor.current
             Canvas(Modifier.size(20.dp)) {
                 for (i in -1..1) drawCircle(color, 1.65.dp.toPx(), center + Offset(0f, i * 6.dp.toPx()))
             }
         }
-        WorkspaceDropdown(
+        A13nDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 186.dp),
@@ -129,7 +125,7 @@ internal fun HistoryActions(
             fun item(action: HistoryAction, enabled: Boolean = true) {
                 val destructive = action == HistoryAction.Delete
                 val filled = (action == HistoryAction.Pin && row.pinned) || (action == HistoryAction.Star && row.starred)
-                WorkspaceMenuItem(
+                A13nDropdownMenuItem(
                     text = {
                         Text(
                             stringResource(action.labelFor(row)),

@@ -1,4 +1,5 @@
 <resources>
+    <string name="invalid_input">Invalid input</string>
     <string name="account_key_duplicate">This key name is already in use. Choose another name.</string>
     <string name="cr_invalid">Check the YAML structure and highlighted fields before continuing.</string>
     <string name="cr_bad_id">Keep the original resource type and ID. New IDs need the correct prefix and lowercase letters, numbers or single hyphens.</string>

@@ -1,5 +1,7 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -150,7 +152,7 @@ internal fun ExtensionMcp(api: WorkspaceApi, actions: ExtensionActions) {
             val consent = stringResource(Res.string.mcp_local_consent, server.name)
             ExtensionNote(stringResource(if (local) Res.string.mcp_local_help else Res.string.ext_browser_help, server.name), Modifier.padding(top = 8.dp))
             if (browserFailed) Text(stringResource(Res.string.ext_browser_error), color = MaterialTheme.colorScheme.error)
-            TextButton({
+            A13nTextButton({
                 browserFailed = false
                 if (local) {
                     actions.confirmation = ExtensionConfirmation(authorize, consent) {
@@ -164,7 +166,7 @@ internal fun ExtensionMcp(api: WorkspaceApi, actions: ExtensionActions) {
                         !openBrowser(api.origin + "/settings/connections?tab=mcp")
                 }
             }, enabled = !actions.busy) { Text(authorize) }
-            if (state != null && state != "disconnected") TextButton({
+            if (state != null && state != "disconnected") A13nTextButton({
                 actions.confirmation = ExtensionConfirmation(disconnect, message) {
                     api.response("/api/mcp-authorization/disconnect", JSONObject().put("kind", "mcp").put("id", server.id), "POST")
                     auth = api.request(server.authorization)
@@ -176,14 +178,14 @@ internal fun ExtensionMcp(api: WorkspaceApi, actions: ExtensionActions) {
         item {
             val test = stringResource(Res.string.ext_test)
             val warning = stringResource(Res.string.ext_test_warning, server.name)
-            OutlinedButton({
+            A13nButton({
                 actions.confirmation = ExtensionConfirmation(test, warning) {
                     discovered = null
                     saved = false
                     discovered = JSONArray(api.extensionPost("${server.tools}/discover", JSONObject())).objects()
                         .associateBy { it.getString("name") }
                 }
-            }, Modifier.fillMaxWidth(), enabled = !actions.busy) { Text(test) }
+            }, Modifier.fillMaxWidth(), enabled = !actions.busy, outlined = true) { Text(test) }
             if (tools != null) ExtensionNote(stringResource(Res.string.ext_discovered, tools.size), Modifier.padding(top = 6.dp))
         }
         item {
@@ -197,7 +199,7 @@ internal fun ExtensionMcp(api: WorkspaceApi, actions: ExtensionActions) {
             if (draft != current.tools) {
                 val save = stringResource(Res.string.ext_save)
                 val summary = if (draft == null) stringResource(Res.string.ext_all_tools) else stringResource(Res.string.ext_selected, draft.size)
-                Button({
+                A13nButton({
                     actions.confirmation = ExtensionConfirmation(save, "${server.name}\n$summary") {
                         val body = JSONObject().put("resource_digest", current.digest)
                             .put("tools", if (draft == null) JSONObject.NULL else JSONArray(draft.toList()))
@@ -219,7 +221,7 @@ internal fun ExtensionMcp(api: WorkspaceApi, actions: ExtensionActions) {
             if (descriptor != null) {
                 Text(descriptor.getString("description"), style = MaterialTheme.typography.bodySmall,
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
-                TextButton({ detail = descriptor }) { Text(stringResource(Res.string.ext_schema)) }
+                A13nTextButton({ detail = descriptor }) { Text(stringResource(Res.string.ext_schema)) }
             } else if (tools != null) {
                 ExtensionNote(stringResource(if (name in current.tools.orEmpty()) Res.string.ext_not_found else Res.string.mcp_draft_missing))
             }
@@ -232,7 +234,7 @@ internal fun ExtensionMcp(api: WorkspaceApi, actions: ExtensionActions) {
                     Text(tool.getString("description"))
                     ExtensionNote(remember(tool) { tool.getJSONObject("input_schema").toString(2) })
                 }
-            }, confirmButton = { TextButton({ detail = null }) { Text(stringResource(Res.string.action_ok)) } })
+            }, confirmButton = { A13nTextButton({ detail = null }) { Text(stringResource(Res.string.action_ok)) } })
     }
 }
 

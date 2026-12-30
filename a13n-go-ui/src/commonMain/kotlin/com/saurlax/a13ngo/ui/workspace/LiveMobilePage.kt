@@ -1,5 +1,10 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nSelect
+import com.saurlax.a13ngo.ui.components.A13nSwitch
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.switchAction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +41,6 @@ fun LiveMobilePage(
     val live = phase == MobilePhase.Live
     val canEdit = idle && !loading
     var playback by remember { mutableStateOf(false) }
-    var modelMenu by remember { mutableStateOf(false) }
     RefreshPanel(
         refreshing = refreshing,
         onRefresh = { if (canEdit) refresh() },
@@ -61,19 +65,8 @@ fun LiveMobilePage(
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(Res.string.live_model), style = MaterialTheme.typography.titleSmall)
-                        Box {
-                            OutlinedButton(onClick = { modelMenu = true }, enabled = canEdit, modifier = Modifier.fillMaxWidth()) {
-                                Text(selected.name)
-                            }
-                            DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
-                                models.orEmpty().forEach { model ->
-                                    DropdownMenuItem(text = { Text(model.name) }, onClick = {
-                                        choose(model.id)
-                                        modelMenu = false
-                                    })
-                                }
-                            }
-                        }
+                        val available = models.orEmpty()
+                        A13nSelect(null, selected.name, available.map { it.name }, canEdit) { choose(available[it].id) }
                         Row(
                             Modifier.fillMaxWidth().switchAction(playback, enabled = canEdit) { playback = it }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -81,11 +74,11 @@ fun LiveMobilePage(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(stringResource(Res.string.live_playback), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            WorkspaceSwitch(checked = playback, onCheckedChange = null, enabled = canEdit)
+                            A13nSwitch(checked = playback, onCheckedChange = null, enabled = canEdit)
                         }
                     }
                 }
-                Button(
+                A13nButton(
                     enabled = !loading && phase != MobilePhase.Closing,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { if (!idle) stop() else start(selected.id, playback) },
@@ -102,11 +95,11 @@ fun LiveMobilePage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (canEdit && models != null) {
-                TextButton(onClick = openModels) { Text(stringResource(Res.string.live_add)) }
+                A13nTextButton(onClick = openModels) { Text(stringResource(Res.string.live_add)) }
             }
             error()
             if (phase == MobilePhase.Live) {
-                OutlinedButton(onClick = { setPaused(!paused) }, modifier = Modifier.fillMaxWidth()) {
+                A13nButton(onClick = { setPaused(!paused) }, modifier = Modifier.fillMaxWidth(), outlined = true) {
                     Text(stringResource(if (paused) Res.string.mobile_resume else Res.string.mobile_pause))
                 }
             }

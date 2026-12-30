@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import com.saurlax.a13ngo.ui.workspace.NativeAppearance
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
@@ -133,7 +134,7 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
             }
         }.focusRequester(focus).focusable()
         val sidebar: @Composable () -> Unit = {
-            ChatSidebar(state, ::hide, ::open, compact, keyboardSend, Modifier.width(if (compact) 280.dp else minOf(width, maximum)),
+            ChatSidebar(state, ::hide, ::open, compact, Modifier.width(if (compact) 280.dp else minOf(width, maximum)),
                 workspaceLabel = workspaceLabel, onHistoryNavigation = { if (compact) hide() })
         }
         val content: @Composable () -> Unit = {
@@ -226,7 +227,7 @@ private fun ColumnScope.Conversation(state: WorkbenchState, compact: Boolean, sh
         Row(column, verticalAlignment = Alignment.CenterVertically) {
             Text(issue, Modifier.weight(1f), color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            TextButton(state::refresh, enabled = !state.writing) { Text(stringResource(Res.string.ext_refresh)) }
+            A13nTextButton(state::refresh, enabled = !state.writing) { Text(stringResource(Res.string.ext_refresh)) }
             if (!state.readFailed) ActionIcon(ChatControl.Close, stringResource(Res.string.sch_close)) { state.issue = null }
         }
     }
@@ -234,7 +235,7 @@ private fun ColumnScope.Conversation(state: WorkbenchState, compact: Boolean, sh
         Spacer(Modifier.weight(1f))
         if (!short) {
             Text(stringResource(Res.string.chat_welcome), fontSize = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.5).sp)
-            TextButton({ state.panel = Panel.Project }, enabled = !state.writing) {
+            A13nTextButton({ state.panel = Panel.Project }, enabled = !state.writing) {
                 ControlIcon(ChatControl.Folder)
                 Spacer(Modifier.width(7.dp))
                 val project = state.project
@@ -251,7 +252,7 @@ private fun ColumnScope.Conversation(state: WorkbenchState, compact: Boolean, sh
     if (state.catalog.needsSetup) {
         Row(column.padding(bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ state.panel = Panel.Setup }) { Text(stringResource(Res.string.setup_workspace)) }
+            A13nTextButton({ state.panel = Panel.Setup }) { Text(stringResource(Res.string.setup_workspace)) }
         }
     }
     if (thread != null) key(thread.id) {
@@ -259,7 +260,7 @@ private fun ColumnScope.Conversation(state: WorkbenchState, compact: Boolean, sh
     }
     if (thread?.awaitingInput == true) DecisionBar(state)
     if (thread?.archived == true) {
-        TextButton({ state.edit(thread, ChatEdit.Archive, "false") }, enabled = !state.writing) { Text(stringResource(Res.string.chat_restore)) }
+        A13nTextButton({ state.edit(thread, ChatEdit.Archive, "false") }, enabled = !state.writing) { Text(stringResource(Res.string.chat_restore)) }
     } else {
         ChatComposer(state, column, keyboardSend = keyboardSend, short = short)
     }

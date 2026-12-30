@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,7 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -146,7 +146,7 @@ private fun ChatImage(api: WorkspaceApi, attachment: ChatAttachment) {
             Surface(shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(image, attachment.name, Modifier.fillMaxWidth().heightIn(max = 540.dp), contentScale = ContentScale.Fit)
-                    TextButton(onClick = { preview = false }) { Text(stringResource(Res.string.inbox_close)) }
+                    A13nTextButton(onClick = { preview = false }) { Text(stringResource(Res.string.inbox_close)) }
                 }
             }
         }
@@ -154,7 +154,7 @@ private fun ChatImage(api: WorkspaceApi, attachment: ChatAttachment) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(stringResource(Res.string.chat_media_unavailable), Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.retry)) }
+            A13nTextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.retry)) }
         }
     } else {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically,

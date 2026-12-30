@@ -1,5 +1,7 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -63,11 +65,11 @@ internal fun ExtensionEnvironments(api: WorkspaceApi, actions: ExtensionActions)
             if (profile.getBoolean("release_owned")) {
                 val id = profile.getString("profile_id")
                 val permitted = id != "environment-desktop" || status?.getBoolean("computer_use_allowed") == true
-                SettingsInput(project, { project = it; preflight = null }, stringResource(Res.string.ext_project),
-                    Modifier.fillMaxWidth(), enabled = !actions.busy)
+                A13nTextField(project, { project = it; preflight = null }, Modifier.fillMaxWidth(), enabled = !actions.busy,
+                    hint = stringResource(Res.string.ext_project))
                 val title = stringResource(Res.string.ext_run_check)
                 val warning = stringResource(Res.string.ext_preflight_message, profile.getString("name"), project.ifBlank { stringResource(Res.string.ext_staging) })
-                SettingsButton({
+                A13nButton({
                     actions.confirmation = ExtensionConfirmation(title, warning) {
                         preflight = null
                         val request = JSONObject().put("profile_id", id)
@@ -112,7 +114,7 @@ internal fun ExtensionEnvironments(api: WorkspaceApi, actions: ExtensionActions)
                             RuntimeAction.Start -> Res.string.ext_start_warning
                             else -> Res.string.ext_stop_warning
                         }, status.getString("host"))
-                        SettingsButton({
+                        A13nButton({
                             actions.confirmation = ExtensionConfirmation(title, warning) {
                                 result = null
                                 preflight = null

@@ -1,5 +1,9 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nSize
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTheme
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,10 +76,10 @@ internal fun ComposerSettings(state: WorkbenchState) {
     val editable = !state.writing && !state.readFailed && !state.loadingChat && !state.readingFile
     val description = stringResource(Res.string.picker_title)
     val desktop = LocalDesktopUi.current
-    val trigger = if (desktop) Modifier.height(ComposerControlSize).padding(horizontal = 6.dp)
+    val trigger = if (desktop) Modifier.height(A13nSize.Compact.height).padding(A13nTheme.triggerPadding)
         else Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
     Box {
-        Row(Modifier.rowAction(enabled = thread == null || thread.canChangeModel || external, radius = if (desktop) 6.dp else 8.dp) {
+        Row(Modifier.rowAction(enabled = thread == null || thread.canChangeModel || external, radius = if (desktop) A13nSize.Compact.radius else 8.dp) {
                 if (state.catalog.needsSetup) state.panel = Panel.Setup else open = true
             }.semantics { contentDescription = description }
             .then(trigger),
@@ -85,7 +89,7 @@ internal fun ComposerSettings(state: WorkbenchState) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             if (effort != null) Detail(effort)
             if (!external && (controls.fast ?: settings?.speed) in setOf("true", "on", "ultrafast")) ControlIcon(ChatControl.Fast)
-            ControlIcon(ChatControl.Down, MaterialTheme.colorScheme.onSurfaceVariant, size = if (desktop) 12.dp else 18.dp)
+            ControlIcon(ChatControl.Down, MaterialTheme.colorScheme.onSurfaceVariant, size = A13nTheme.chevronSize)
         }
         if (!open) return@Box
         val position = remember(density, compact) { MenuPosition(with(density) { 8.dp.roundToPx() }, compact) }
@@ -94,7 +98,7 @@ internal fun ComposerSettings(state: WorkbenchState) {
             val width = with(density) { window.width.toDp() - 24.dp }
             val height = with(density) { window.height.toDp() * .65f }
             Surface(Modifier.width(if (compact) width else 312.dp).heightIn(max = minOf(height, 540.dp)),
-                shape = RoundedCornerShape(if (LocalDesktopUi.current) 10.dp else 14.dp), shadowElevation = 8.dp, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                shape = if (desktop) A13nTheme.menuShape else RoundedCornerShape(14.dp), shadowElevation = 8.dp, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.padding(5.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (page != Page.Root) ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back)) { page = Page.Root }
@@ -228,7 +232,7 @@ private fun ResourceChoices(state: WorkbenchState, agents: Boolean, back: () -> 
         Choice(item.name, item.id == selected, if (agents) item.id else item.description, model) { choose(item.id) }
     }
     if (visible.isEmpty()) Note(stringResource(Res.string.no_options))
-    if (!agents) TextButton(add, enabled = LocalMenuEnabled.current) {
+    if (!agents) A13nTextButton(add, enabled = LocalMenuEnabled.current) {
         ControlIcon(ChatControl.Plus)
         Text(stringResource(Res.string.add_model))
     }

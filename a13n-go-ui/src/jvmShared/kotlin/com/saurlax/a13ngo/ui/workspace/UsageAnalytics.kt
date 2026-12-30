@@ -1,5 +1,7 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -111,19 +113,19 @@ internal fun NativeUsage(api: WorkspaceApi) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { dates = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
+                    A13nButton(onClick = { dates = true }, modifier = Modifier.weight(1f), mobilePadding = PaddingValues(8.dp), outlined = true) {
                         Text("${query.first} – ${query.last} UTC")
                     }
-                    TextButton(onClick = { refresh++ }, enabled = data != null) { Text(stringResource(Res.string.share_refresh)) }
+                    A13nTextButton(onClick = { refresh++ }, enabled = data != null) { Text(stringResource(Res.string.share_refresh)) }
                 }
                 UsageGroup.entries.forEach { group ->
                     val option = query.option(group)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { picker = group }, enabled = data != null, modifier = Modifier.weight(1f)) {
+                        A13nTextButton(onClick = { picker = group }, enabled = data != null, modifier = Modifier.weight(1f)) {
                             Text(option?.let { stringResource(group.title) + " · " + it.label } ?: stringResource(group.all),
                                 modifier = Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        if (option != null) TextButton(onClick = { query = query.filter(group, null) }) { Text(stringResource(Res.string.usage_clear)) }
+                        if (option != null) A13nTextButton(onClick = { query = query.filter(group, null) }) { Text(stringResource(Res.string.usage_clear)) }
                     }
                 }
                 if (data == null) {
@@ -141,7 +143,7 @@ internal fun NativeUsage(api: WorkspaceApi) {
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(Res.string.usage_breakdown), style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = { daily = !daily }) {
+                            A13nTextButton(onClick = { daily = !daily }) {
                                 Text(stringResource(if (daily) Res.string.usage_groups else Res.string.usage_daily))
                             }
                         }
@@ -154,7 +156,7 @@ internal fun NativeUsage(api: WorkspaceApi) {
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(Res.string.usage_order), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                                TextButton(onClick = { query = query.copy(cost = !query.cost, offset = 0) }) {
+                                A13nTextButton(onClick = { query = query.copy(cost = !query.cost, offset = 0) }) {
                                     Text(stringResource(if (query.cost) Res.string.usage_cost else Res.string.usage_tokens))
                                 }
                             }
@@ -162,11 +164,11 @@ internal fun NativeUsage(api: WorkspaceApi) {
                     }
                     if (!daily && (data.count > pageSize || query.offset > 0)) item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            TextButton({ query = query.copy(offset = query.offset - pageSize) }, enabled = query.offset > 0) {
+                            A13nTextButton({ query = query.copy(offset = query.offset - pageSize) }, enabled = query.offset > 0) {
                                 Text(stringResource(Res.string.usage_prev))
                             }
                             Text("${query.offset / pageSize + 1} / ${(data.count + pageSize - 1) / pageSize}")
-                            TextButton({ query = query.copy(offset = query.offset + pageSize) }, enabled = query.offset + pageSize < data.count) {
+                            A13nTextButton({ query = query.copy(offset = query.offset + pageSize) }, enabled = query.offset + pageSize < data.count) {
                                 Text(stringResource(Res.string.usage_next))
                             }
                         }
@@ -186,7 +188,7 @@ internal fun NativeUsage(api: WorkspaceApi) {
                 query = query.filter(group, it)
                 picker = null
             }, options = data.options.getValue(group)) {
-                if (group == UsageGroup.Project) TextButton({
+                if (group == UsageGroup.Project) A13nTextButton({
                     query = query.filter(group, ShareOption("", noProject))
                     picker = null
                 }) { Text(noProject) }
@@ -235,16 +237,16 @@ private fun UsageDates(query: UsageQuery, dismiss: () -> Unit, apply: (LocalDate
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.usage_dates)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             for (days in listOf(1, 7, 30, 90)) {
-                TextButton(onClick = {
+                A13nTextButton(onClick = {
                     last = LocalDate.now(ZoneOffset.UTC)
                     first = last.minusDays(days - 1L)
                 }) { Text(if (days == 1) stringResource(Res.string.usage_today) else stringResource(Res.string.usage_days, days)) }
             }
-            OutlinedButton({ choosingStart = true }, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.usage_from, first.toString())) }
-            OutlinedButton({ choosingStart = false }, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.usage_through, last.toString())) }
+            A13nButton({ choosingStart = true }, Modifier.fillMaxWidth(), outlined = true) { Text(stringResource(Res.string.usage_from, first.toString())) }
+            A13nButton({ choosingStart = false }, Modifier.fillMaxWidth(), outlined = true) { Text(stringResource(Res.string.usage_through, last.toString())) }
             if (!valid) Text(stringResource(Res.string.usage_date_error), color = MaterialTheme.colorScheme.error)
         }
     }, confirmButton = {
-        TextButton(onClick = { apply(first, last) }, enabled = valid) { Text(stringResource(Res.string.action_ok)) }
-    }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.action_cancel)) } })
+        A13nTextButton(onClick = { apply(first, last) }, enabled = valid) { Text(stringResource(Res.string.action_ok)) }
+    }, dismissButton = { A13nTextButton(onClick = dismiss) { Text(stringResource(Res.string.action_cancel)) } })
 }

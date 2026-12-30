@@ -1,5 +1,9 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nSelect
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,13 +119,13 @@ internal fun NativeSetup(
             loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
             options.isNullOrEmpty() -> {
                 ChatIssueText(issue ?: ChatIssue(Res.string.chat_models_empty))
-                TextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.retry)) }
+                A13nTextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.retry)) }
             }
             else -> {
                 var provider by remember(options) { mutableStateOf(options.firstOrNull { it.apiKey } ?: options.first()) }
                 val busy = remember { mutableStateOf(false) }
                 WorkspaceBackHandler(enabled = busy.value) { /* Keep the publication in scope. */ }
-                SetupSelect(stringResource(Res.string.native_setup_provider), options, provider, !busy.value, { it.label }) { provider = it }
+                A13nSelect(stringResource(Res.string.native_setup_provider), options, provider, !busy.value, { it.label }) { provider = it }
                 key(provider.id) {
                     ModelFields(api, mode, provider, keys, onKeySaved = { keys = keys + it }, busyState = busy,
                         onBusy = onBusy, onComplete = onComplete)
@@ -190,11 +194,11 @@ private fun SetupConfirmation(review: SetupReview, model: String, saveKey: Boole
             }
         },
         confirmButton = {
-            TextButton(onClick = apply) {
+            A13nTextButton(onClick = apply) {
                 Text(stringResource(if (fullControl) Res.string.setup_review_allow else Res.string.native_setup_save))
             }
         },
-        dismissButton = { TextButton(onClick = cancel) { Text(stringResource(Res.string.action_cancel)) } },
+        dismissButton = { A13nTextButton(onClick = cancel) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
 
@@ -238,7 +242,7 @@ private fun ModelFields(api: WorkspaceApi, mode: SetupMode, provider: Connection
     if (account != null && !published) {
         ProviderAccount(api, account) { ready = it }
         if (account.discovery && ready) {
-            TextButton(enabled = editable, onClick = {
+            A13nTextButton(enabled = editable, onClick = {
                 runRequest {
                     val found = JSONArray(api.response("/api/auth/accounts/${encodePath(account.id)}/models", null, "POST"))
                     val choices = LinkedHashMap(provider.models)
@@ -254,20 +258,20 @@ private fun ModelFields(api: WorkspaceApi, mode: SetupMode, provider: Connection
         }
     }
     if (models.isNotEmpty()) {
-        SetupSelect(stringResource(Res.string.native_setup_model), models.keys.toList(), selected, editable,
+        A13nSelect(stringResource(Res.string.native_setup_model), models.keys.toList(), selected, editable,
             { models[it] ?: it }) { selected = it; custom = "" }
     }
-    OutlinedTextField(custom, { custom = it }, Modifier.fillMaxWidth(), enabled = editable, singleLine = true,
+    A13nTextField(custom, { custom = it }, Modifier.fillMaxWidth(), enabled = editable, singleLine = true,
         label = { Text(stringResource(Res.string.native_setup_custom_model)) }, isError = invalid)
     if (invalid) Text(stringResource(Res.string.invalid_model_id), color = MaterialTheme.colorScheme.error)
-    if (provider.baseUrl != null) OutlinedTextField(endpoint, { endpoint = it }, Modifier.fillMaxWidth(),
+    if (provider.baseUrl != null) A13nTextField(endpoint, { endpoint = it }, Modifier.fillMaxWidth(),
         enabled = editable, singleLine = true, label = { Text(stringResource(Res.string.model_endpoint)) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
     if (provider.apiKey) {
         val newKey = stringResource(Res.string.new_api_key)
-        if (keys.isNotEmpty()) SetupSelect(stringResource(Res.string.native_setup_api_key), listOf("") + keys, reference,
+        if (keys.isNotEmpty()) A13nSelect(stringResource(Res.string.native_setup_api_key), listOf("") + keys, reference,
             editable, { it.ifEmpty { newKey } }) { reference = it; secret = "" }
-        if (reference.isEmpty()) OutlinedTextField(secret, { secret = it }, Modifier.fillMaxWidth(), enabled = editable,
+        if (reference.isEmpty()) A13nTextField(secret, { secret = it }, Modifier.fillMaxWidth(), enabled = editable,
             label = { Text(stringResource(Res.string.native_setup_api_key)) }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
     }
@@ -312,7 +316,7 @@ private fun ModelFields(api: WorkspaceApi, mode: SetupMode, provider: Connection
             runRequest { publish(selection, review) }
         }
     }
-    Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && ready && !invalid && id.isNotEmpty() &&
+    A13nButton(modifier = Modifier.fillMaxWidth(), enabled = !busy && ready && !invalid && id.isNotEmpty() &&
         (!saveKey || secret.isNotBlank()), onClick = {
         runRequest {
             if (published) return@runRequest finish()

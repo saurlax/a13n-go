@@ -1,5 +1,10 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import com.saurlax.a13ngo.ui.WorkspaceThread
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,8 +19,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.saurlax.a13ngo.ui.WorkspaceDropdown
-import com.saurlax.a13ngo.ui.WorkspaceMenuItem
 import com.saurlax.a13ngo.ui.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -99,15 +102,16 @@ private fun ResourcePage(api: WorkspaceApi, kind: String, addModel: () -> Unit, 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         if (!workspace) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SettingsInput(search, { search = it }, stringResource(Res.string.cr_search), Modifier.weight(1f))
-                SettingsButton({ if (kind == "model") addModel() else editor = newResource(resourceKind) }, enabled = !busy) { Text(stringResource(Res.string.cr_add)) }
+                A13nTextField(search, { search = it }, Modifier.weight(1f),
+                    hint = stringResource(Res.string.cr_search))
+                A13nButton({ if (kind == "model") addModel() else editor = newResource(resourceKind) }, enabled = !busy) { Text(stringResource(Res.string.cr_add)) }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (workspace) stringResource(Res.string.cr_defaults) else stringResource(Res.string.cr_count, entries.size),
                 Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (kind == "agent") TextButton({ editor = newResource("acp_agent") }, enabled = !busy) { Text(stringResource(Res.string.cr_add_acp)) }
-            TextButton({ refresh++ }, enabled = !busy) { Text(stringResource(Res.string.cr_reload)) }
+            if (kind == "agent") A13nTextButton({ editor = newResource("acp_agent") }, enabled = !busy) { Text(stringResource(Res.string.cr_add_acp)) }
+            A13nTextButton({ refresh++ }, enabled = !busy) { Text(stringResource(Res.string.cr_reload)) }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { ChatIssueText(it, Modifier.padding(vertical = 8.dp)) }
@@ -130,15 +134,15 @@ private fun ResourcePage(api: WorkspaceApi, kind: String, addModel: () -> Unit, 
                         if (row.kind == "acp_agent") ResourceHint(Res.string.cr_acp)
                         if (row.siblings > 1) ResourceHint(Res.string.cr_shared_source)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton({ open(row) }, enabled = !busy && row.writable) { Text(stringResource(Res.string.cr_edit)) }
-                            if (kind == "project" || kind == "agent") TextButton({ start(row) }, enabled = !busy) { Text(stringResource(Res.string.cr_chat)) }
-                            if (row.kind == "mcp_server") TextButton({ open(row, tools = true) }, enabled = !busy && row.writable) { Text(stringResource(Res.string.cr_tools)) }
+                            A13nTextButton({ open(row) }, enabled = !busy && row.writable) { Text(stringResource(Res.string.cr_edit)) }
+                            if (kind == "project" || kind == "agent") A13nTextButton({ start(row) }, enabled = !busy) { Text(stringResource(Res.string.cr_chat)) }
+                            if (row.kind == "mcp_server") A13nTextButton({ open(row, tools = true) }, enabled = !busy && row.writable) { Text(stringResource(Res.string.cr_tools)) }
                             Spacer(Modifier.weight(1f))
                             if (!workspace) Box {
-                                TextButton({ menu = true }, enabled = !busy) { Text(stringResource(Res.string.cr_more)) }
-                                WorkspaceDropdown(menu, { menu = false }) {
-                                    WorkspaceMenuItem({ Text(stringResource(Res.string.cr_duplicate)) }, { menu = false; open(row, copy = true) })
-                                    WorkspaceMenuItem({ Text(stringResource(Res.string.cr_delete), color = MaterialTheme.colorScheme.error) },
+                                A13nTextButton({ menu = true }, enabled = !busy) { Text(stringResource(Res.string.cr_more)) }
+                                A13nDropdownMenu(menu, { menu = false }) {
+                                    A13nDropdownMenuItem({ Text(stringResource(Res.string.cr_duplicate)) }, { menu = false; open(row, copy = true) })
+                                    A13nDropdownMenuItem({ Text(stringResource(Res.string.cr_delete), color = MaterialTheme.colorScheme.error) },
                                         { menu = false; deleting = row }, enabled = row.writable && row.siblings == 1)
                                 }
                             }
@@ -162,7 +166,7 @@ private fun ResourcePage(api: WorkspaceApi, kind: String, addModel: () -> Unit, 
     deleting?.let { row ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text(stringResource(Res.string.cr_delete)) },
             text = { Text(stringResource(Res.string.cr_delete_hint, row.id, row.path)) }, confirmButton = {
-                TextButton({
+                A13nTextButton({
                     deleting = null
                     run {
                         api.ensureCurrent(row, row.path, row.id)
@@ -171,7 +175,7 @@ private fun ResourcePage(api: WorkspaceApi, kind: String, addModel: () -> Unit, 
                         refresh++
                     }
                 }) { Text(stringResource(Res.string.cr_delete), color = MaterialTheme.colorScheme.error) }
-            }, dismissButton = { TextButton({ deleting = null }) { Text(stringResource(Res.string.action_cancel)) } })
+            }, dismissButton = { A13nTextButton({ deleting = null }) { Text(stringResource(Res.string.action_cancel)) } })
     }
     editor?.let { draft ->
         ResourceEditor(api, draft, sources, labels, { editor = null }) {
@@ -209,9 +213,9 @@ private fun ResourceEditor(api: WorkspaceApi, draft: ResourceDraft, sources: Lis
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(::dismiss, enabled = !busy) { Text(stringResource(Res.string.action_cancel)) }
+                    A13nTextButton(::dismiss, enabled = !busy) { Text(stringResource(Res.string.action_cancel)) }
                     Spacer(Modifier.weight(1f))
-                    TextButton({
+                    A13nTextButton({
                         run {
                             if (advanced) {
                                 val parsed = parseConfig(draft.raw.orEmpty())
@@ -228,7 +232,7 @@ private fun ResourceEditor(api: WorkspaceApi, draft: ResourceDraft, sources: Lis
                             }
                         }
                     }, enabled = !busy) { Text(stringResource(if (advanced) Res.string.cr_form else Res.string.cr_yaml)) }
-                    Button({ run { preview = api.reviewResource(draft) } }, enabled = !busy && (draft.dirty || draft.source == null)) {
+                    A13nButton({ run { preview = api.reviewResource(draft) } }, enabled = !busy && (draft.dirty || draft.source == null)) {
                         Text(stringResource(Res.string.cr_review))
                     }
                 }
@@ -240,7 +244,7 @@ private fun ResourceEditor(api: WorkspaceApi, draft: ResourceDraft, sources: Lis
                         Text(draft.source?.path ?: stringResource(Res.string.cr_new, draft.kind), style = MaterialTheme.typography.titleMedium)
                         if (advanced) {
                             ResourceHint(if (draft.connection) Res.string.cr_keep_saved else Res.string.cr_advanced_hint)
-                            OutlinedTextField(draft.raw.orEmpty(), { draft.raw = it; draft.dirty = true }, Modifier.fillMaxWidth(), minLines = 14,
+                            A13nTextField(draft.raw.orEmpty(), { draft.raw = it; draft.dirty = true }, Modifier.fillMaxWidth(), minLines = 14,
                                 textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), label = { Text(stringResource(Res.string.cr_yaml)) })
                         } else draft.ResourceFields(sources, labels)
                     }
@@ -250,8 +254,8 @@ private fun ResourceEditor(api: WorkspaceApi, draft: ResourceDraft, sources: Lis
         }
         if (discard) {
             AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(Res.string.cr_discard_hint)) },
-                confirmButton = { TextButton(close) { Text(stringResource(Res.string.cr_discard)) } },
-                dismissButton = { TextButton({ discard = false }) { Text(stringResource(Res.string.action_cancel)) } })
+                confirmButton = { A13nTextButton(close) { Text(stringResource(Res.string.cr_discard)) } },
+                dismissButton = { A13nTextButton({ discard = false }) { Text(stringResource(Res.string.action_cancel)) } })
         }
         preview?.let { review ->
             AlertDialog(onDismissRequest = { preview = null }, title = { Text(stringResource(Res.string.cr_review)) }, text = {
@@ -264,7 +268,7 @@ private fun ResourceEditor(api: WorkspaceApi, draft: ResourceDraft, sources: Lis
                     if (draft.kind == "mcp_server" || draft.kind == "acp_agent") ResourceHint(Res.string.cr_trust)
                 }
             }, confirmButton = {
-                TextButton({
+                A13nTextButton({
                     preview = null
                     run {
                         api.ensureCurrent(review.source, review.path, review.id)
@@ -272,7 +276,7 @@ private fun ResourceEditor(api: WorkspaceApi, draft: ResourceDraft, sources: Lis
                         saved()
                     }
                 }) { Text(stringResource(Res.string.cr_save)) }
-            }, dismissButton = { TextButton({ preview = null }) { Text(stringResource(Res.string.action_cancel)) } })
+            }, dismissButton = { A13nTextButton({ preview = null }) { Text(stringResource(Res.string.action_cancel)) } })
         }
     }
 }

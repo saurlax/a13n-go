@@ -1,6 +1,9 @@
 package com.saurlax.a13ngo.ui.workspace
 
-import com.saurlax.a13ngo.ui.rowAction
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,7 +62,7 @@ internal fun ScheduleTarget(api: WorkspaceApi, row: JSONObject?, target: JSONObj
         }
     } else Text(stringResource(if (existing) Res.string.sch_existing else Res.string.sch_new_chat))
     if (existing) {
-        OutlinedButton(onClick = { field = "thread_id" }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        A13nButton(onClick = { field = "thread_id" }, enabled = enabled, modifier = Modifier.fillMaxWidth(), outlined = true) {
             Text(selected ?: target.scheduleValue("thread_id") ?: stringResource(Res.string.sch_select),
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -67,7 +70,7 @@ internal fun ScheduleTarget(api: WorkspaceApi, row: JSONObject?, target: JSONObj
         issue?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChatIssueText(it, Modifier.weight(1f))
-                TextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.retry)) }
+                A13nTextButton(onClick = { attempt++ }) { Text(stringResource(Res.string.retry)) }
             }
         }
         if (choices.isEmpty() && issue == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -77,8 +80,8 @@ internal fun ScheduleTarget(api: WorkspaceApi, row: JSONObject?, target: JSONObj
                 val id = target.scheduleValue(key)
                 val omitted = if (key == "project_id") Res.string.chat_history_no_project else Res.string.sch_default
                 val title = choices[key]?.firstOrNull { it.id == id }?.title ?: id ?: stringResource(omitted)
-                OutlinedButton(onClick = { field = key }, modifier = Modifier.fillMaxWidth(),
-                    enabled = enabled && key in choices) {
+                A13nButton(onClick = { field = key }, modifier = Modifier.fillMaxWidth(),
+                    enabled = enabled && key in choices, outlined = true) {
                     Text(stringResource(label))
                     Spacer(Modifier.width(10.dp))
                     Text(title, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -138,13 +141,13 @@ private fun SchedulePicker(api: WorkspaceApi, field: String, options: List<Choic
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(targetFields[field] ?: Res.string.sch_select), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = dismiss) { Text(stringResource(Res.string.sch_cancel)) }
+            A13nTextButton(onClick = dismiss) { Text(stringResource(Res.string.sch_cancel)) }
         }
-        OutlinedTextField(input, { if (it.length <= 500) input = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        A13nTextField(input, { if (it.length <= 500) input = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             singleLine = true, label = { Text(stringResource(Res.string.sch_search)) })
         LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
             if (query.isEmpty()) item {
-                TextButton(onClick = { choose(if (chat) Choice("thread_bot", "Bot") else null) }) {
+                A13nTextButton(onClick = { choose(if (chat) Choice("thread_bot", "Bot") else null) }) {
                     Text(if (chat) "Bot" else stringResource(if (field == "project_id") Res.string.chat_history_no_project else Res.string.sch_default))
                 }
             }
@@ -162,9 +165,9 @@ private fun SchedulePicker(api: WorkspaceApi, field: String, options: List<Choic
                     chat && page.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     chat && issue != null -> {
                         ChatIssueText(issue)
-                        TextButton(onClick = { scope.launch { page.load() } }) { Text(stringResource(Res.string.retry)) }
+                        A13nTextButton(onClick = { scope.launch { page.load() } }) { Text(stringResource(Res.string.retry)) }
                     }
-                    chat && page.next != null -> TextButton(onClick = { scope.launch { page.load() } }) {
+                    chat && page.next != null -> A13nTextButton(onClick = { scope.launch { page.load() } }) {
                         Text(stringResource(Res.string.workspace_load_more))
                     }
                     rows.isEmpty() -> Text(stringResource(Res.string.search_empty))

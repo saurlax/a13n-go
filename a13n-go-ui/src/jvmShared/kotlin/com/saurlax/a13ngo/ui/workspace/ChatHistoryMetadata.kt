@@ -1,9 +1,11 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
 import com.saurlax.a13ngo.ui.HistoryThread
 import com.saurlax.a13ngo.ui.HistoryLink
 import androidx.compose.foundation.Canvas
-import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,8 +31,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.saurlax.a13ngo.ui.WorkspaceDropdown
-import com.saurlax.a13ngo.ui.WorkspaceMenuItem
 import com.saurlax.a13ngo.ui.resources.*
 import java.time.Instant
 import java.time.format.DateTimeParseException
@@ -115,9 +115,9 @@ private fun HistoryLinkChip(links: List<HistoryLink>) {
             if (links.size == 1) openLink(first) else expanded = true
         }.padding(horizontal = 6.dp, vertical = 4.dp))
         if (links.size > 1) {
-            WorkspaceDropdown(expanded = expanded, onDismissRequest = { expanded = false }) {
+            A13nDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 links.forEach { link ->
-                    WorkspaceMenuItem(
+                    A13nDropdownMenuItem(
                         text = { Text(listOfNotNull(link.label, link.title).joinToString(" "), maxLines = 2) },
                         onClick = {
                             expanded = false

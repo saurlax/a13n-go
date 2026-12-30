@@ -1,5 +1,8 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nSwitch
+import com.saurlax.a13ngo.ui.components.switchAction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,7 +26,7 @@ fun NotificationSettings(
         if (enabled) {
             if (!allowed) {
                 Text(stringResource(Res.string.notice_blocked), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = openSettings) { Text(stringResource(Res.string.notice_system)) }
+                A13nButton(onClick = openSettings, outlined = true) { Text(stringResource(Res.string.notice_system)) }
             } else {
                 Text(stringResource(if (connected) Res.string.notice_active else Res.string.notice_connecting),
                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -44,6 +47,6 @@ private fun NoticeToggle(label: String, checked: Boolean, change: (Boolean) -> U
     Row(Modifier.fillMaxWidth().switchAction(checked, change = change).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end = 12.dp))
-        WorkspaceSwitch(checked, onCheckedChange = null)
+        A13nSwitch(checked, onCheckedChange = null)
     }
 }

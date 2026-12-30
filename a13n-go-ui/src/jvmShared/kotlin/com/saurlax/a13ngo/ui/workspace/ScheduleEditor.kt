@@ -1,5 +1,9 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nSwitch
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -79,10 +83,10 @@ internal fun ScheduleEditor(api: WorkspaceApi, row: JSONObject?, dismiss: () -> 
     val close = { if (!saving) dismiss() }
     ScheduleDialog(close) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = close, enabled = !saving) { Text(stringResource(Res.string.sch_cancel)) }
+            A13nTextButton(onClick = close, enabled = !saving) { Text(stringResource(Res.string.sch_cancel)) }
             Text(stringResource(if (row == null) Res.string.sch_create else Res.string.sch_edit), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Button(enabled = canSave, onClick = {
+            A13nButton(enabled = canSave, onClick = {
                 if (!saving) {
                     val body = JSONObject().put("name", name.trim()).put("prompt", prompt.trim())
                         .put("status", if (enabled) "enabled" else "paused")
@@ -112,13 +116,13 @@ internal fun ScheduleEditor(api: WorkspaceApi, row: JSONObject?, dismiss: () -> 
         }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
+            A13nTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true,
                 label = { Text(stringResource(Res.string.sch_name)) }, isError = name.trim().length > 256)
-            OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth(), enabled = !saving, minLines = 3, maxLines = 7,
+            A13nTextField(prompt, { prompt = it }, Modifier.fillMaxWidth(), enabled = !saving, minLines = 3, maxLines = 7,
                 label = { Text(stringResource(Res.string.sch_prompt)) }, isError = prompt.trim().length > 65536)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.schedule_enabled), Modifier.weight(1f))
-                WorkspaceSwitch(enabled, { enabled = it }, enabled = !saving)
+                A13nSwitch(enabled, { enabled = it }, enabled = !saving)
             }
             HorizontalDivider()
             Text(stringResource(Res.string.sch_when), style = MaterialTheme.typography.titleMedium)
@@ -134,16 +138,16 @@ internal fun ScheduleEditor(api: WorkspaceApi, row: JSONObject?, dismiss: () -> 
                     timing = timing.copy(period = it)
                 }
                 else -> {
-                    OutlinedTextField(timing.cron, { timing = timing.copy(cron = it) }, Modifier.fillMaxWidth(),
+                    A13nTextField(timing.cron, { timing = timing.copy(cron = it) }, Modifier.fillMaxWidth(),
                         enabled = !saving, label = { Text(stringResource(Res.string.sch_expression)) }, singleLine = true,
                         supportingText = { Text(stringResource(Res.string.sch_cron_hint)) })
-                    OutlinedTextField(timing.zone, { timing = timing.copy(zone = it) }, Modifier.fillMaxWidth(),
+                    A13nTextField(timing.zone, { timing = timing.copy(zone = it) }, Modifier.fillMaxWidth(),
                         enabled = !saving, singleLine = true, label = { Text(stringResource(Res.string.sch_timezone)) },
                         supportingText = { Text(stringResource(Res.string.sch_zone_hint)) })
                 }
             }
             if (past && !recurring) Text(stringResource(Res.string.sch_no_future), color = MaterialTheme.colorScheme.error)
-            OutlinedButton(enabled = rule != null && !previewing && !saving, onClick = {
+            A13nButton(enabled = rule != null && !previewing && !saving, onClick = {
                 val requested = timing
                 previewIssue = null
                 preview = null
@@ -156,7 +160,7 @@ internal fun ScheduleEditor(api: WorkspaceApi, row: JSONObject?, dismiss: () -> 
                         }
                     } finally { previewing = false }
                 }
-            }) { Text(stringResource(Res.string.sch_preview)) }
+            }, outlined = true) { Text(stringResource(Res.string.sch_preview)) }
             if (previewing) LinearProgressIndicator(Modifier.fillMaxWidth())
             previewIssue?.let { ChatIssueText(it) }
             preview?.let { result ->
@@ -183,7 +187,7 @@ internal fun ScheduleEditor(api: WorkspaceApi, row: JSONObject?, dismiss: () -> 
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.sch_expires), Modifier.weight(1f))
-                    WorkspaceSwitch(expires != null, { expires = if (it) ZonedDateTime.now().plusDays(7).truncatedTo(ChronoUnit.MINUTES) else null },
+                    A13nSwitch(expires != null, { expires = if (it) ZonedDateTime.now().plusDays(7).truncatedTo(ChronoUnit.MINUTES) else null },
                         enabled = !saving)
                 }
                 expires?.let { ScheduleDate(it, !saving) { date -> expires = date } }
@@ -196,7 +200,7 @@ internal fun ScheduleEditor(api: WorkspaceApi, row: JSONObject?, dismiss: () -> 
 
 @Composable
 private fun NumberInput(label: StringResource, text: String, invalid: Boolean, enabled: Boolean, update: (String) -> Unit) {
-    OutlinedTextField(text, update, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true, isError = invalid,
+    A13nTextField(text, update, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true, isError = invalid,
         label = { Text(stringResource(label)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
 }
 
@@ -207,8 +211,8 @@ private fun ScheduleDate(value: ZonedDateTime, enabled: Boolean, update: (ZonedD
     if (date) WorkspaceDatePicker(value.toLocalDate(), { date = false }) { update(value.with(it)); date = false }
     if (time) WorkspaceTimePicker(value.toLocalTime(), { time = false }) { update(value.with(it)); time = false }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(enabled = enabled, onClick = { date = true }) { Text(value.toLocalDate().toString()) }
-        OutlinedButton(enabled = enabled, onClick = { time = true }) { Text(value.format(DateTimeFormatter.ofPattern("HH:mm"))) }
+        A13nButton(enabled = enabled, onClick = { date = true }, outlined = true) { Text(value.toLocalDate().toString()) }
+        A13nButton(enabled = enabled, onClick = { time = true }, outlined = true) { Text(value.format(DateTimeFormatter.ofPattern("HH:mm"))) }
     }
     Text("${value.zone.id} · ${value.offset}", style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)

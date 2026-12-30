@@ -1,4 +1,5 @@
 <resources>
+    <string name="invalid_input">输入有误</string>
     <string name="account_key_duplicate">此密钥名称已被使用，请换一个名称。</string>
     <string name="cr_invalid">请检查 YAML 结构和标出的字段后再继续。</string>
     <string name="cr_bad_id">请保留原资源类型与 ID。新 ID 需要正确的前缀，只能包含小写字母、数字和单个连字符。</string>

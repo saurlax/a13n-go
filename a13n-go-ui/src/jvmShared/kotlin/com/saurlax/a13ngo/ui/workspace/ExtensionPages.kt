@@ -1,5 +1,7 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nSelect
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,11 +23,11 @@ internal fun NativeExtensions(api: WorkspaceApi, section: String, configure: () 
         val actions = remember { ExtensionActions(scope) }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(configure, enabled = !actions.busy, modifier = Modifier.weight(1f, fill = false)) {
+                A13nTextButton(configure, enabled = !actions.busy, modifier = Modifier.weight(1f, fill = false)) {
                     Text(stringResource(Res.string.ext_configure))
                 }
                 Spacer(Modifier.weight(0.1f))
-                TextButton(actions::refresh, enabled = !actions.busy) { Text(stringResource(Res.string.ext_refresh)) }
+                A13nTextButton(actions::refresh, enabled = !actions.busy) { Text(stringResource(Res.string.ext_refresh)) }
             }
             if (actions.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             actions.issue?.let { ChatIssueText(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
@@ -41,12 +43,12 @@ internal fun NativeExtensions(api: WorkspaceApi, section: String, configure: () 
                 title = { Text(pending.title) },
                 text = { Text(pending.message, Modifier.verticalScroll(rememberScrollState())) },
                 confirmButton = {
-                    TextButton({ actions.confirmation = null; actions.run(pending.operation) }, enabled = !actions.busy) {
+                    A13nTextButton({ actions.confirmation = null; actions.run(pending.operation) }, enabled = !actions.busy) {
                         Text(pending.title)
                     }
                 },
                 dismissButton = {
-                    TextButton({ actions.confirmation = null }) { Text(stringResource(Res.string.action_cancel)) }
+                    A13nTextButton({ actions.confirmation = null }) { Text(stringResource(Res.string.action_cancel)) }
                 },
             )
         }
@@ -92,5 +94,5 @@ internal fun ExtensionTitle(text: String) {
 
 @Composable
 internal fun ExtensionChoice(label: String, choices: List<String>, enabled: Boolean, choose: (Int) -> Unit) {
-    SettingsSelect(null, label, choices, enabled, choose)
+    A13nSelect(null, label, choices, enabled, choose)
 }

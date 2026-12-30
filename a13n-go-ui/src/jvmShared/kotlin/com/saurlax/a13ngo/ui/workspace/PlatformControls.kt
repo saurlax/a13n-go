@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,11 +32,11 @@ internal fun GoHeader(title: StringResource, onBack: () -> Unit) =
 internal fun WorkspaceDatePicker(value: LocalDate, dismiss: () -> Unit, update: (LocalDate) -> Unit) {
     val state = rememberDatePickerState(value.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
     DatePickerDialog(onDismissRequest = dismiss, confirmButton = {
-        TextButton(enabled = state.selectedDateMillis != null, onClick = {
+        A13nTextButton(enabled = state.selectedDateMillis != null, onClick = {
             update(java.time.Instant.ofEpochMilli(requireNotNull(state.selectedDateMillis)).atZone(ZoneOffset.UTC).toLocalDate())
         }) { Text(stringResource(Res.string.action_ok)) }
     }, dismissButton = {
-        TextButton(dismiss) { Text(stringResource(Res.string.action_cancel)) }
+        A13nTextButton(dismiss) { Text(stringResource(Res.string.action_cancel)) }
     }) { DatePicker(state) }
 }
 
@@ -44,9 +45,9 @@ internal fun WorkspaceDatePicker(value: LocalDate, dismiss: () -> Unit, update: 
 internal fun WorkspaceTimePicker(value: LocalTime, dismiss: () -> Unit, update: (LocalTime) -> Unit) {
     val state = rememberTimePickerState(value.hour, value.minute, is24Hour = true)
     AlertDialog(onDismissRequest = dismiss, text = { TimeInput(state) }, confirmButton = {
-        TextButton({ update(LocalTime.of(state.hour, state.minute)) }) { Text(stringResource(Res.string.action_ok)) }
+        A13nTextButton({ update(LocalTime.of(state.hour, state.minute)) }) { Text(stringResource(Res.string.action_ok)) }
     }, dismissButton = {
-        TextButton(dismiss) { Text(stringResource(Res.string.action_cancel)) }
+        A13nTextButton(dismiss) { Text(stringResource(Res.string.action_cancel)) }
     })
 }
 

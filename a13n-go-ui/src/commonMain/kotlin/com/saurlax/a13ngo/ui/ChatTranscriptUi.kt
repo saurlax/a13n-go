@@ -1,5 +1,10 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nIconButton
+import com.saurlax.a13ngo.ui.components.A13nSize
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -9,10 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,7 +112,7 @@ fun ChatExpandable(
 
 @Composable
 fun ChatSourceLink(url: String, title: String, onOpen: (String) -> Unit = LocalUriHandler.current::openUri) {
-    TextButton(onClick = { onOpen(url) }) {
+    A13nTextButton(onClick = { onOpen(url) }) {
         Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -125,16 +128,6 @@ internal fun CopyText(text: String) {
     ActionIcon(if (copied) ChatControl.Check else ChatControl.Copy, if (copied) stringResource(Res.string.copied_action) else stringResource(Res.string.copy_action)) {
         clipboard.setText(AnnotatedString(text))
         copied = true
-    }
-}
-
-internal val ComposerControlSize = 28.dp
-
-@Composable
-private fun ComposerIcon(icon: ChatControl, label: String, enabled: Boolean, click: () -> Unit) {
-    IconButton(click, Modifier.size(if (LocalDesktopUi.current) ComposerControlSize else 34.dp)
-        .semantics { contentDescription = label }, enabled = enabled) {
-        ControlIcon(icon)
     }
 }
 
@@ -191,11 +184,11 @@ internal fun ChatComposer(
         }
         val desktop = LocalDesktopUi.current
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else 0.dp)) {
-            if (draft.attachments == null) ComposerIcon(ChatControl.Plus, stringResource(Res.string.add_attachment), enabled && draft.files.size < 8, state::attach)
+            horizontalArrangement = Arrangement.spacedBy(if (desktop) A13nTheme.toolbarSpacing else 0.dp)) {
+            if (draft.attachments == null) ActionIcon(ChatControl.Plus, stringResource(Res.string.add_attachment), enabled && draft.files.size < 8, state::attach)
             else draft.attachments.Picker(enabled)
             if (state.selected == null) {
-                ComposerIcon(ChatControl.Settings, stringResource(Res.string.workspace_new_configured), !state.writing) {
+                ActionIcon(ChatControl.Settings, stringResource(Res.string.workspace_new_configured), !state.writing) {
                     state.panel = if (state.catalog.needsSetup) Panel.Setup else Panel.NewChat
                 }
             }
@@ -206,9 +199,9 @@ internal fun ChatComposer(
             val stop = state.running
             val actionLabel = stringResource(if (stop) Res.string.chat_stop else Res.string.chat_send)
             val actionable = if (stop) state.stopReceipt != null && !state.cancelling else canSend
-            IconButton({ if (stop) state.stop() else state.send() }, Modifier.size(if (desktop) ComposerControlSize else if (keyboardSend) 36.dp else 46.dp)
-                .semantics { contentDescription = actionLabel }, enabled = actionable) {
-                Box(Modifier.size(if (desktop) ComposerControlSize else 32.dp).background(if (actionable) colors.primary else colors.onSurface.copy(alpha = .12f),
+            A13nIconButton(actionLabel, { if (stop) state.stop() else state.send() }, enabled = actionable,
+                modifier = if (desktop) Modifier else Modifier.size(if (keyboardSend) 36.dp else 46.dp)) {
+                Box(Modifier.size(if (desktop) A13nSize.Compact.height else 32.dp).background(if (actionable) colors.primary else colors.onSurface.copy(alpha = .12f),
                     CircleShape), contentAlignment = Alignment.Center) {
                     ControlIcon(if (stop) ChatControl.Stop else ChatControl.Send,
                         if (actionable) colors.onPrimary else colors.onSurfaceVariant)

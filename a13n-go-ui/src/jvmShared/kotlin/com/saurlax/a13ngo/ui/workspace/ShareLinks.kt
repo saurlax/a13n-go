@@ -1,5 +1,7 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import com.saurlax.a13ngo.ui.WorkspaceThread
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,8 +64,8 @@ internal fun NativeShares(api: WorkspaceApi, thread: WorkspaceThread?) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShareScope.entries.forEach { choice ->
-                    OutlinedButton(onClick = { picker = choice }, enabled = !writing, modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) {
+                    A13nButton(onClick = { picker = choice }, enabled = !writing, modifier = Modifier.weight(1f),
+                        mobilePadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp), outlined = true) {
                         Text(stringResource(choice.title))
                     }
                 }
@@ -97,11 +99,11 @@ private fun ShareLinks(api: WorkspaceApi, target: ShareTarget, setWriting: (Bool
             if (java.net.URI(api.origin).host == "127.0.0.1") {
                 Text(stringResource(Res.string.share_loopback), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Button(onClick = { change = ShareChange(ShareAction.Create) }, enabled = !links.busy && links.issue == null,
+            A13nButton(onClick = { change = ShareChange(ShareAction.Create) }, enabled = !links.busy && links.issue == null,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) { Text(stringResource(Res.string.share_create)) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.share_active), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                TextButton(enabled = !links.busy, onClick = { scope.launch { links.refresh() } }) {
+                A13nTextButton(enabled = !links.busy, onClick = { scope.launch { links.refresh() } }) {
                     Text(stringResource(Res.string.share_refresh))
                 }
             }
@@ -120,10 +122,10 @@ private fun ShareLinks(api: WorkspaceApi, target: ShareTarget, setWriting: (Bool
                         style = MaterialTheme.typography.bodyMedium)
                     Text(grant.id, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { change = ShareChange(ShareAction.Edit, grant) }, enabled = !links.busy && links.issue == null) {
+                        A13nTextButton(onClick = { change = ShareChange(ShareAction.Edit, grant) }, enabled = !links.busy && links.issue == null) {
                             Text(stringResource(Res.string.share_change))
                         }
-                        TextButton(onClick = { change = ShareChange(ShareAction.Revoke, grant) }, enabled = !links.busy && links.issue == null,
+                        A13nTextButton(onClick = { change = ShareChange(ShareAction.Revoke, grant) }, enabled = !links.busy && links.issue == null,
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                             Text(stringResource(Res.string.share_revoke))
                         }
@@ -198,10 +200,10 @@ private fun ShareConfirmation(target: ShareTarget, change: ShareChange, dismiss:
             }
         }
     }, confirmButton = {
-        TextButton(enabled = revoke || grant == null || grant.prompt != prompt, onClick = { confirm(prompt, hours) }) {
+        A13nTextButton(enabled = revoke || grant == null || grant.prompt != prompt, onClick = { confirm(prompt, hours) }) {
             Text(stringResource(change.action.label))
         }
-    }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.action_cancel)) } })
+    }, dismissButton = { A13nTextButton(onClick = dismiss) { Text(stringResource(Res.string.action_cancel)) } })
 }
 
 @Composable
@@ -211,14 +213,14 @@ private fun ShareDelivery(link: String, dismiss: () -> Unit) {
     AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(Res.string.share_ready)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(stringResource(Res.string.share_once, java.net.URI(link).authority.orEmpty()))
-            OutlinedButton(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), onClick = {
+            A13nButton(modifier = Modifier.fillMaxWidth().padding(top = 16.dp), onClick = {
                 delivery.copy(link)
                 copied = true
-            }) { Text(stringResource(if (copied) Res.string.share_copied else Res.string.share_copy)) }
+            }, outlined = true) { Text(stringResource(if (copied) Res.string.share_copied else Res.string.share_copy)) }
         }
     }, confirmButton = {
         delivery.send?.let { send ->
-            Button(onClick = { send(link) }) { Text(stringResource(Res.string.share_send)) }
+            A13nButton(onClick = { send(link) }) { Text(stringResource(Res.string.share_send)) }
         }
-    }, dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(Res.string.inbox_close)) } })
+    }, dismissButton = { A13nTextButton(onClick = dismiss) { Text(stringResource(Res.string.inbox_close)) } })
 }

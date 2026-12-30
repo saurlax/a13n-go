@@ -1,7 +1,11 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
+import com.saurlax.a13ngo.ui.components.A13nSize
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.Canvas
-import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,7 +23,6 @@ import com.saurlax.a13ngo.ui.HistoryMenuButton
 import com.saurlax.a13ngo.ui.LocalDesktopUi
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,8 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.HistoryStatus
 import com.saurlax.a13ngo.ui.HistoryThread
-import com.saurlax.a13ngo.ui.WorkspaceDropdown
-import com.saurlax.a13ngo.ui.WorkspaceMenuItem
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -101,21 +102,21 @@ internal fun HistoryDisplayMenu(
     var showing by remember { mutableStateOf(false) }
     val displayLabel = stringResource(Res.string.chat_history_display)
     val desktop = LocalDesktopUi.current
-    val inset = if (desktop) Modifier.heightIn(min = 32.dp).padding(end = 4.dp) else Modifier.padding(end = 12.dp)
+    val inset = if (desktop) Modifier.heightIn(min = A13nSize.Default.height).padding(end = 4.dp) else Modifier.padding(end = 12.dp)
     Box(Modifier.fillMaxWidth().then(inset), contentAlignment = Alignment.CenterEnd) {
         Box {
             if (desktop) HistoryMenuButton(displayLabel) { showing = true }
-            else TextButton(
+            else A13nTextButton(
                 onClick = { showing = true },
                 modifier = Modifier.size(36.dp).semantics { contentDescription = displayLabel },
-                contentPadding = PaddingValues(0.dp),
+                mobilePadding = PaddingValues(0.dp),
             ) {
                 Text("•••", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
-            WorkspaceDropdown(expanded = showing, onDismissRequest = { showing = false }) {
+            A13nDropdownMenu(expanded = showing, onDismissRequest = { showing = false }) {
                 HistoryMenuLabel(Res.string.chat_history_group_by)
                 HistoryGrouping.entries.forEach { mode ->
-                    WorkspaceMenuItem(
+                    A13nDropdownMenuItem(
                         text = { Text(stringResource(mode.option)) },
                         leadingIcon = {
                             if (!desktop) RadioButton(selected = mode == grouping, onClick = null)
@@ -132,7 +133,7 @@ internal fun HistoryDisplayMenu(
                 HistoryMenuLabel(Res.string.chat_history_show)
                 HistoryField.entries.forEach { field ->
                     val enabled = field in metadata
-                    WorkspaceMenuItem(
+                    A13nDropdownMenuItem(
                         text = { Text(stringResource(field.label)) },
                         leadingIcon = { HistoryFieldIcon(field) },
                         trailingIcon = {

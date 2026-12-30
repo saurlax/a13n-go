@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nNavigationItem
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -27,7 +28,7 @@ internal actual fun WorkspaceContent(state: WorkbenchState, drawerOpen: Boolean,
 @Composable
 internal actual fun MobileShortcut(state: WorkbenchState) {
     if (LocalWorkspaceHost.current.mobile != null) {
-        NavRow(ChatControl.Panel, stringResource(Res.string.nav_mobile)) { state.panel = Panel.Mobile }
+        A13nNavigationItem(ChatControl.Panel, stringResource(Res.string.nav_mobile)) { state.panel = Panel.Mobile }
     }
 }
 

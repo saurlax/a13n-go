@@ -3,36 +3,18 @@ package com.saurlax.a13ngo.ui
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.window.WindowDraggableArea
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
+import com.saurlax.a13ngo.ui.components.A13nTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
 
-private val desktopTypography = Typography().run {
-    copy(
-        bodyLarge = bodyLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
-        bodyMedium = bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
-        titleLarge = titleLarge.copy(fontSize = 20.sp, lineHeight = 28.sp),
-        titleMedium = titleMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
-        titleSmall = titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.sp),
-        labelLarge = labelLarge.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.sp),
-    )
-}
-
 @Composable
 fun FrameWindowScope.DesktopWindowContent(state: WindowState, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalDesktopUi provides true, LocalMinimumInteractiveComponentSize provides 32.dp) {
-        MaterialTheme(typography = desktopTypography) {
-            DesktopTitleBar(state, content)
-        }
-    }
+    A13nTheme.Desktop { DesktopTitleBar(state, content) }
 }
 
 @Composable

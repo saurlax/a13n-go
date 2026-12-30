@@ -1,4 +1,4 @@
-package com.saurlax.a13ngo.ui
+package com.saurlax.a13ngo.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,7 +15,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 
 // Apply before content padding so the state layer includes the row's insets.
 @Composable
@@ -23,7 +22,7 @@ internal fun Modifier.rowAction(
     enabled: Boolean = true,
     onClickLabel: String? = null,
     role: Role? = Role.Button,
-    radius: Dp = 8.dp,
+    radius: Dp = A13nSize.Default.radius,
     onClick: () -> Unit,
 ): Modifier {
     if (!enabled) return this

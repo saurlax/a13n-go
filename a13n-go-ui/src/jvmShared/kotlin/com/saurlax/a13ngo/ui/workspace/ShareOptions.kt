@@ -1,6 +1,8 @@
 package com.saurlax.a13ngo.ui.workspace
 
-import com.saurlax.a13ngo.ui.rowAction
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -78,7 +80,7 @@ internal fun ShareOptionDialog(
         title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(search, { search = it.take(500) }, Modifier.fillMaxWidth(), singleLine = true,
+                A13nTextField(search, { search = it.take(500) }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(Res.string.nav_search)) })
                 key(search) {
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
@@ -94,7 +96,7 @@ internal fun ShareOptionDialog(
                             when {
                                 state?.busy == true -> LinearProgressIndicator(Modifier.fillMaxWidth())
                                 state?.issue != null -> ShareReadIssue(state.issue!!) { scope.launch { state.load() } }
-                                state?.next != null -> TextButton(onClick = { scope.launch { state.load() } }) {
+                                state?.next != null -> A13nTextButton(onClick = { scope.launch { state.load() } }) {
                                     Text(stringResource(Res.string.workspace_load_more))
                                 }
                                 rows.isEmpty() -> Text(stringResource(Res.string.share_no_results), Modifier.padding(vertical = 16.dp))
@@ -104,7 +106,7 @@ internal fun ShareOptionDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
+        confirmButton = { A13nTextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
 
@@ -112,6 +114,6 @@ internal fun ShareOptionDialog(
 internal fun ShareReadIssue(issue: ChatIssue, retry: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         ChatIssueText(issue, Modifier.weight(1f))
-        TextButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
+        A13nTextButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
     }
 }

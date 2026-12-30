@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -107,7 +108,7 @@ internal actual fun ChatTimeline(state: WorkbenchState, modifier: Modifier) {
         if (running || state.loadingChat) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         items(rows, key = { it.key }) { ChatTranscriptRow(it, api, running) }
         if (state.older != null) item {
-            TextButton(onClick = state::loadOlder, enabled = !state.loadingOlder && !running) {
+            A13nTextButton(onClick = state::loadOlder, enabled = !state.loadingOlder && !running) {
                 Text(stringResource(if (state.loadingOlder) Res.string.chat_loading else Res.string.chat_earlier))
             }
         }

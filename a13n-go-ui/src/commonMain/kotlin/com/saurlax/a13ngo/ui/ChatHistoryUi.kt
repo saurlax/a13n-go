@@ -1,20 +1,21 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nNavigationItem
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.saurlax.a13ngo.ui.resources.*
 import com.saurlax.a13ngo.ui.workspace.RefreshPanel
 import org.jetbrains.compose.resources.stringResource
@@ -22,20 +23,8 @@ import org.jetbrains.compose.resources.stringResource
 internal val ChatThread.displayTitle @Composable get() = title?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.chat_new)
 
 @Composable
-internal fun NavRow(icon: ChatControl, text: String, enabled: Boolean = true, desktop: Boolean = false, active: Boolean = false, onClick: () -> Unit) {
-    val highlight = if (active) Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
-        .semantics { selected = true } else Modifier
-    Row(Modifier.fillMaxWidth().padding(vertical = 1.dp).then(highlight).rowAction(enabled = enabled, onClick = onClick)
-        .heightIn(min = if (desktop) 30.dp else 48.dp).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ControlIcon(icon, size = if (desktop) 16.dp else 18.dp)
-        Text(text, style = MaterialTheme.typography.bodyMedium, fontSize = if (desktop) 13.sp else 14.sp)
-    }
-}
-
-@Composable
 internal fun ChatSidebar(
-    state: WorkbenchState, hide: () -> Unit, open: (ChatThread?) -> Unit, compact: Boolean, desktop: Boolean, modifier: Modifier,
+    state: WorkbenchState, hide: () -> Unit, open: (ChatThread?) -> Unit, compact: Boolean, modifier: Modifier,
     workspaceLabel: String, onHistoryNavigation: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -64,12 +53,12 @@ internal fun ChatSidebar(
             ) {
                 LazyColumn(Modifier.fillMaxSize()) {
                     item {
-                        NavRow(ChatControl.Plus, stringResource(Res.string.nav_new), !state.writing, desktop) { open(null) }
-                        NavRow(ChatControl.Search, stringResource(Res.string.nav_search), !state.writing, desktop) { state.panel = Panel.Search }
-                        NavRow(ChatControl.Inbox, stringResource(Res.string.nav_inbox), !state.writing, desktop, active = state.panel == Panel.Inbox) { state.panel = Panel.Inbox }
-                        NavRow(ChatControl.Calendar, stringResource(Res.string.nav_schedules), desktop = desktop, active = state.panel == Panel.Schedules) { state.panel = Panel.Schedules }
+                        A13nNavigationItem(ChatControl.Plus, stringResource(Res.string.nav_new), !state.writing) { open(null) }
+                        A13nNavigationItem(ChatControl.Search, stringResource(Res.string.nav_search), !state.writing) { state.panel = Panel.Search }
+                        A13nNavigationItem(ChatControl.Inbox, stringResource(Res.string.nav_inbox), !state.writing, active = state.panel == Panel.Inbox) { state.panel = Panel.Inbox }
+                        A13nNavigationItem(ChatControl.Calendar, stringResource(Res.string.nav_schedules), active = state.panel == Panel.Schedules) { state.panel = Panel.Schedules }
                         MobileShortcut(state)
-                        if (count > 0) NavRow(ChatControl.Draft, stringResource(Res.string.nav_drafts) + "  $count", !state.writing, desktop) { state.panel = Panel.Drafts }
+                        if (count > 0) A13nNavigationItem(ChatControl.Draft, stringResource(Res.string.nav_drafts) + "  $count", !state.writing) { state.panel = Panel.Drafts }
                         HistoryDisplay(state)
                     }
                     if (state.loadingHistory && state.threads.isEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -78,7 +67,7 @@ internal fun ChatSidebar(
                     }
                     history()
                     if (state.next != null) item {
-                        TextButton({ state.history(state.next) }, enabled = !state.loadingHistory) { Text(stringResource(Res.string.workspace_load_more)) }
+                        A13nTextButton({ state.history(state.next) }, enabled = !state.loadingHistory) { Text(stringResource(Res.string.workspace_load_more)) }
                     }
                 }
             }
@@ -97,13 +86,13 @@ private fun WorkspaceMenu(state: WorkbenchState, label: String) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             ControlIcon(ChatControl.Down, size = 16.dp)
         }
-        WorkspaceDropdown(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.width(if (LocalDesktopUi.current) 204.dp else 240.dp)) {
-            WorkspaceMenuItem(text = { Text(stringResource(Res.string.nav_settings)) },
+        A13nDropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.width(if (LocalDesktopUi.current) 204.dp else 240.dp)) {
+            A13nDropdownMenuItem(text = { Text(stringResource(Res.string.nav_settings)) },
                 leadingIcon = { ControlIcon(ChatControl.Settings) }, onClick = {
                     expanded = false
                     state.panel = Panel.Settings
                 })
-            WorkspaceMenuItem(text = { Text(stringResource(Res.string.nav_archive)) },
+            A13nDropdownMenuItem(text = { Text(stringResource(Res.string.nav_archive)) },
                 leadingIcon = { ControlIcon(ChatControl.Archive) }, enabled = !state.writing, onClick = {
                     expanded = false
                     state.panel = Panel.Archive

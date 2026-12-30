@@ -1,5 +1,7 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -194,7 +196,7 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
                                 supportingContent = { Text(session.getString("cwd"), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                 trailingContent = { Text(session.getString("state")) },
                             )
-                            TextButton({ state.openWorkspace(session.getString("terminal_id")) }) {
+                            A13nTextButton({ state.openWorkspace(session.getString("terminal_id")) }) {
                                 Text(stringResource(Res.string.chat_open_web))
                             }
                         }
@@ -216,7 +218,7 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
                             supportingContent = { Text(browser.optString("url")) },
                             leadingContent = { ControlIcon(ChatControl.Browser) })
                         (browser.opt("error") as? String)?.let { Note(it) }
-                        TextButton({ state.openWorkspace() }) { Text(stringResource(Res.string.chat_open_web)) }
+                        A13nTextButton({ state.openWorkspace() }) { Text(stringResource(Res.string.chat_open_web)) }
                     }
                 }
             }
@@ -240,7 +242,7 @@ private fun <T : Any> PaneData(
         verticalArrangement = if (centered) Arrangement.Center else Arrangement.Top) {
         if (title != null || issue != null) Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title?.let { stringResource(it) }.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton({ attempt++ }) { Text(stringResource(Res.string.ext_refresh)) }
+            A13nTextButton({ attempt++ }) { Text(stringResource(Res.string.ext_refresh)) }
         }
         if (issue != null) ChatIssueText(issue!!, Modifier.padding(12.dp))
         else body?.let { content(it) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -1,5 +1,8 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,17 +14,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -275,7 +275,7 @@ internal fun ChatDecisions(api: WorkspaceApi, threadId: String, onResolved: (Str
                     Text(time, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                         color = if (expired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     if (current != null && timing?.extend == true) {
-                        TextButton(onClick = { send(current, true) }, enabled = !busy && !expired && readIssue == null) {
+                        A13nTextButton(onClick = { send(current, true) }, enabled = !busy && !expired && readIssue == null) {
                             Text(stringResource(Res.string.decisions_extend))
                         }
                     }
@@ -296,13 +296,13 @@ internal fun ChatDecisions(api: WorkspaceApi, threadId: String, onResolved: (Str
                 (readIssue ?: writeIssue)?.let { ChatIssueText(it) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { open = false }, enabled = !busy) {
+                    A13nTextButton(onClick = { open = false }, enabled = !busy) {
                         Text(stringResource(Res.string.decisions_later))
                     }
                     if (readIssue != null || expired) {
-                        TextButton(onClick = { refresh++ }, enabled = !busy) { Text(stringResource(Res.string.retry)) }
+                        A13nTextButton(onClick = { refresh++ }, enabled = !busy) { Text(stringResource(Res.string.retry)) }
                     } else if (current != null) {
-                        Button(onClick = { send(current, false) }, enabled = !busy && current.drafts.all { it.complete }) {
+                        A13nButton(onClick = { send(current, false) }, enabled = !busy && current.drafts.all { it.complete }) {
                             Text(stringResource(Res.string.decisions_send))
                         }
                     }
@@ -344,7 +344,7 @@ private fun DecisionEditor(number: Int, draft: DecisionDraft, enabled: Boolean) 
             when (draft.action) {
                 DecisionAction.Edit, DecisionAction.Provide -> {
                     val label = if (draft.action == DecisionAction.Edit) Res.string.decisions_object else Res.string.decisions_json
-                    OutlinedTextField(draft.input, { draft.input = it; draft.value = parseDecisionValue(it) },
+                    A13nTextField(draft.input, { draft.input = it; draft.value = parseDecisionValue(it) },
                         Modifier.fillMaxWidth(), enabled = enabled, isError = draft.input.isNotBlank() && !draft.complete,
                         label = { Text(stringResource(label)) }, maxLines = 8)
                 }
@@ -370,7 +370,7 @@ private fun DecisionDetails(label: StringResource, value: String) {
 @Composable
 private fun DecisionNote(draft: DecisionDraft, label: StringResource, enabled: Boolean) {
     val limit = if (draft.kind == "question") 65536 else 32768
-    OutlinedTextField(draft.note, { if (it.length <= limit) draft.note = it }, Modifier.fillMaxWidth(),
+    A13nTextField(draft.note, { if (it.length <= limit) draft.note = it }, Modifier.fillMaxWidth(),
         label = { Text(stringResource(label)) }, enabled = enabled, maxLines = 5)
 }
 
@@ -383,7 +383,7 @@ private fun DecisionQuestionEditor(question: DecisionQuestion, enabled: Boolean)
     for ((label, description) in question.options) {
         DecisionChoice(label, label in question.selected, enabled, description, question.multiple) { question.select(label) }
     }
-    OutlinedTextField(question.custom, {
+    A13nTextField(question.custom, {
         question.custom = it
         if (it.isNotBlank()) question.selected = emptySet()
     }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.decisions_other)) }, enabled = enabled, maxLines = 5)

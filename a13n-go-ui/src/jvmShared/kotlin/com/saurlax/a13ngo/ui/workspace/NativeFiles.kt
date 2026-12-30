@@ -1,7 +1,10 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import com.saurlax.a13ngo.ui.WorkspaceThread
-import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,15 +18,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,7 +66,7 @@ internal fun NativeFiles(
                 WorkspaceBackHandler(onBack = back)
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = back) { Text(stringResource(Res.string.mobile_back)) }
+                        A13nTextButton(onClick = back) { Text(stringResource(Res.string.mobile_back)) }
                         Text(
                             location.path, Modifier.weight(1f).padding(end = 16.dp),
                             style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -121,7 +121,7 @@ private fun <T : Any> FilesLoad(
                     else -> error
                 }
                 ChatIssueText(message)
-                TextButton(onClick = { restart?.invoke(); attempt++ }) { Text(stringResource(Res.string.retry)) }
+                A13nTextButton(onClick = { restart?.invoke(); attempt++ }) { Text(stringResource(Res.string.retry)) }
             }
         }
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -150,17 +150,17 @@ private fun FilesStart(access: FilesAccess, thread: WorkspaceThread?, refresh: (
                     else -> Res.string.nfiles_host
                 }
                 Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = refresh) { Text(stringResource(Res.string.nfiles_refresh)) }
+                A13nTextButton(onClick = refresh) { Text(stringResource(Res.string.nfiles_refresh)) }
             }
             if (available && thread == null) {
-                OutlinedTextField(
+                A13nTextField(
                     path, { path = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     label = { Text(stringResource(Res.string.nfiles_path)) }, singleLine = true,
                     isError = path.isNotEmpty() && !valid,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                 )
-                Button(onClick = { submit() }, enabled = valid, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                A13nButton(onClick = { submit() }, enabled = valid, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(stringResource(if (access.files) Res.string.nfiles_open else Res.string.nfiles_git))
                 }
             } else if (available && access.roots.isEmpty()) FilesNotice(Res.string.nfiles_no_roots)
@@ -189,9 +189,9 @@ private fun FilesListing(
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = refresh) { Text(stringResource(Res.string.nfiles_refresh)) }
+                A13nTextButton(onClick = refresh) { Text(stringResource(Res.string.nfiles_refresh)) }
                 if (!location.git && gitAvailable) {
-                    TextButton(onClick = { enter(page.directory, true) }) { Text(stringResource(Res.string.nfiles_git)) }
+                    A13nTextButton(onClick = { enter(page.directory, true) }) { Text(stringResource(Res.string.nfiles_git)) }
                 }
             }
             if (page.repository != null) {
@@ -230,11 +230,11 @@ private fun FilesListing(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(enabled = location.offset > 0, onClick = { changePage(location.offset - FILES_PAGE) }) {
+                A13nTextButton(enabled = location.offset > 0, onClick = { changePage(location.offset - FILES_PAGE) }) {
                     Text(stringResource(Res.string.nfiles_previous))
                 }
                 Text(stringResource(Res.string.nfiles_page, location.offset / FILES_PAGE + 1), style = MaterialTheme.typography.labelMedium)
-                TextButton(enabled = page.next != null, onClick = { page.next?.let(changePage) }) {
+                A13nTextButton(enabled = page.next != null, onClick = { page.next?.let(changePage) }) {
                     Text(stringResource(Res.string.nfiles_next))
                 }
             }
@@ -246,7 +246,7 @@ private fun FilesListing(
                 Column {
                     Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(entry.path, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { preview = null }) { Text(stringResource(Res.string.mobile_back)) }
+                        A13nTextButton(onClick = { preview = null }) { Text(stringResource(Res.string.mobile_back)) }
                     }
                     HorizontalDivider()
                     FilesLoad({ api.filesPreview(entry, page.repository) }) { data, _ ->
