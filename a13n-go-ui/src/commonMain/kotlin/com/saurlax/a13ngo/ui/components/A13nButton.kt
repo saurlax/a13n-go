@@ -15,14 +15,15 @@ import com.saurlax.a13ngo.ui.LocalDesktopUi
 internal fun A13nButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     outlined: Boolean = false, size: A13nSize = A13nSize.Default,
+    colors: ButtonColors = if (outlined) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.buttonColors(),
     mobilePadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit,
 ) {
     val desktop = LocalDesktopUi.current
     val bounds = if (desktop) modifier.heightIn(min = size.height) else modifier
     val shape = if (desktop) size.shape else ButtonDefaults.shape
     val padding = if (desktop) size.padding else mobilePadding
-    if (outlined) OutlinedButton(onClick, bounds, enabled, shape, contentPadding = padding, content = content)
-    else Button(onClick, bounds, enabled, shape, contentPadding = padding, content = content)
+    if (outlined) OutlinedButton(onClick, bounds, enabled, shape, colors = colors, contentPadding = padding, content = content)
+    else Button(onClick, bounds, enabled, shape, colors = colors, contentPadding = padding, content = content)
 }
 
 @Composable

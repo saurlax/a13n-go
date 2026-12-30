@@ -15,7 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +23,8 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -168,12 +170,27 @@ private class DecisionBatch(val id: String, json: JSONObject) {
     })
 }
 
+// Keep unsent answers in memory while the conversation is off screen. Only a fresh GET
+// for the same continuation can make them available to the editor again.
+private class DecisionDrafts {
+    var batch: DecisionBatch? = null
+}
+
+private val LocalDecisionDrafts = staticCompositionLocalOf<DecisionDrafts> { error("Missing decision drafts") }
+
+@Composable
+internal fun WithDecisionDrafts(api: WorkspaceApi, threadId: String?, content: @Composable () -> Unit) {
+    val drafts = remember(api, threadId) { DecisionDrafts() }
+    CompositionLocalProvider(LocalDecisionDrafts provides drafts, content = content)
+}
+
 @Composable
 internal fun ChatDecisions(api: WorkspaceApi, threadId: String, onResolved: (String?) -> Unit): Unit = key(api, threadId) {
     val path = remember { "/api/threads/${encodePath(threadId)}/decisions" }
     val resolved by rememberUpdatedState(onResolved)
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
+    val drafts = LocalDecisionDrafts.current
     var batch by remember { mutableStateOf<DecisionBatch?>(null) }
     var deadline by remember { mutableStateOf<DecisionDeadline?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -184,6 +201,7 @@ internal fun ChatDecisions(api: WorkspaceApi, threadId: String, onResolved: (Str
 
     fun finish(receipt: String? = null) {
         open = false
+        drafts.batch = null
         batch = null
         deadline = null
         writeIssue = null
@@ -208,9 +226,10 @@ internal fun ChatDecisions(api: WorkspaceApi, threadId: String, onResolved: (Str
                     val id = data.getString("continuation_id")
                     val timing = data.deadline(start)
                     if (batch?.id != id) {
-                        val next = DecisionBatch(id, data)
+                        val next = drafts.batch?.takeIf { it.id == id } ?: DecisionBatch(id, data)
                         if (batch != null) finish()
                         submitted = false
+                        drafts.batch = next
                         batch = next
                     }
                     deadline = timing
@@ -263,7 +282,7 @@ internal fun ChatDecisions(api: WorkspaceApi, threadId: String, onResolved: (Str
     val expired = timing != null && seconds == 0L
     val time = if (timing == null) null else if (expired) stringResource(Res.string.decisions_expired)
         else stringResource(Res.string.decisions_remaining, seconds / 60, (seconds % 60).toString().padStart(2, '0'))
-    FilledTonalButton(onClick = { open = true; refresh++ }) {
+    A13nButton(onClick = { open = true; refresh++ }, colors = ButtonDefaults.filledTonalButtonColors()) {
         Text(stringResource(Res.string.decisions_review))
     }
     if (time != null) Text(time, style = MaterialTheme.typography.labelMedium)

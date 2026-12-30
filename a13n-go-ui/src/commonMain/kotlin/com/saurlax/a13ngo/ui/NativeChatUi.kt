@@ -135,8 +135,13 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
         }.focusRequester(focus).focusable()
         val sidebar: @Composable () -> Unit = {
             ChatSidebar(state, ::hide, ::open, compact, Modifier.width(if (compact) 280.dp else minOf(width, maximum)),
-                workspaceLabel = workspaceLabel, onHistoryNavigation = { if (compact) hide() })
+                workspaceLabel = workspaceLabel, onHistoryNavigation = { if (compact) hide() },
+                openSection = { panel ->
+                    state.panel = panel
+                    if (keyboardSend && compact) hide()
+                })
         }
+        val conversation = key(state.api, state.selected?.id) { rememberSaveableStateHolder() }
         val content: @Composable () -> Unit = {
             Row(Modifier.fillMaxSize()) {
                 if (pinned) {
@@ -182,7 +187,9 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) {
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Conversation(state, narrowChat, short, keyboardSend)
+                            conversation.SaveableStateProvider("conversation") {
+                                Conversation(state, narrowChat, short, keyboardSend)
+                            }
                         }
                     }
                 }
@@ -201,8 +208,8 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
         }
         val chat = rememberSaveableStateHolder()
         val settings = state.panel == Panel.Settings
-        LaunchedEffect(settings, section) {
-            if ((settings || section) && drawer.isOpen) drawer.snapTo(DrawerValue.Closed)
+        LaunchedEffect(settings) {
+            if (settings && drawer.isOpen) drawer.snapTo(DrawerValue.Closed)
         }
         WorkspaceContent(state, compact && drawer.isOpen, ::hide) {
             if (!settings) chat.SaveableStateProvider("chat") {

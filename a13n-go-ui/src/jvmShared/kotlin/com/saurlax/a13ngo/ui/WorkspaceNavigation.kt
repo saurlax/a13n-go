@@ -21,7 +21,10 @@ import org.jetbrains.compose.resources.stringResource
 internal actual fun WorkspaceContent(state: WorkbenchState, drawerOpen: Boolean, closeDrawer: () -> Unit, content: @Composable () -> Unit) {
     WorkspaceBackHandler(drawerOpen, closeDrawer)
     CompositionLocalProvider(LocalHistoryDisplay provides rememberHistoryDisplay()) {
-        WithSupportTabs(state.selected?.id, state.selected?.project ?: state.project?.id, content)
+        val thread = state.selected
+        WithDecisionDrafts(state.api.pages, thread?.takeIf { it.awaitingInput }?.id) {
+            WithSupportTabs(thread?.id, thread?.project ?: state.project?.id, content)
+        }
     }
 }
 

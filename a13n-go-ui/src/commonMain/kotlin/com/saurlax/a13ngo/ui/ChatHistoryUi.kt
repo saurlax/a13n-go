@@ -25,7 +25,7 @@ internal val ChatThread.displayTitle @Composable get() = title?.takeIf { it.isNo
 @Composable
 internal fun ChatSidebar(
     state: WorkbenchState, hide: () -> Unit, open: (ChatThread?) -> Unit, compact: Boolean, modifier: Modifier,
-    workspaceLabel: String, onHistoryNavigation: () -> Unit,
+    workspaceLabel: String, onHistoryNavigation: () -> Unit, openSection: (Panel) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val count = state.drafts.values.count { it.hasContent }
@@ -55,8 +55,8 @@ internal fun ChatSidebar(
                     item {
                         A13nNavigationItem(ChatControl.Plus, stringResource(Res.string.nav_new), !state.writing) { open(null) }
                         A13nNavigationItem(ChatControl.Search, stringResource(Res.string.nav_search), !state.writing) { state.panel = Panel.Search }
-                        A13nNavigationItem(ChatControl.Inbox, stringResource(Res.string.nav_inbox), !state.writing, active = state.panel == Panel.Inbox) { state.panel = Panel.Inbox }
-                        A13nNavigationItem(ChatControl.Calendar, stringResource(Res.string.nav_schedules), active = state.panel == Panel.Schedules) { state.panel = Panel.Schedules }
+                        A13nNavigationItem(ChatControl.Inbox, stringResource(Res.string.nav_inbox), !state.writing, active = state.panel == Panel.Inbox) { openSection(Panel.Inbox) }
+                        A13nNavigationItem(ChatControl.Calendar, stringResource(Res.string.nav_schedules), active = state.panel == Panel.Schedules) { openSection(Panel.Schedules) }
                         MobileShortcut(state)
                         if (count > 0) A13nNavigationItem(ChatControl.Draft, stringResource(Res.string.nav_drafts) + "  $count", !state.writing) { state.panel = Panel.Drafts }
                         HistoryDisplay(state)
