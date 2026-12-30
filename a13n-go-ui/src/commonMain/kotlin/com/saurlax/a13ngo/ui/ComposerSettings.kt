@@ -71,18 +71,21 @@ internal fun ComposerSettings(state: WorkbenchState) {
     var open by remember(thread?.id) { mutableStateOf(false) }
     val editable = !state.writing && !state.readFailed && !state.loadingChat && !state.readingFile
     val description = stringResource(Res.string.picker_title)
+    val desktop = LocalDesktopUi.current
+    val trigger = if (desktop) Modifier.height(ComposerControlSize).padding(horizontal = 6.dp)
+        else Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
     Box {
-        Row(Modifier.rowAction(enabled = thread == null || thread.canChangeModel || external) {
+        Row(Modifier.rowAction(enabled = thread == null || thread.canChangeModel || external, radius = if (desktop) 6.dp else 8.dp) {
                 if (state.catalog.needsSetup) state.panel = Panel.Setup else open = true
             }.semantics { contentDescription = description }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .then(trigger),
             horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             ChatModelIcon(if (external) null else model?.description, label, 16.dp)
             Text(if (compact) label.substringAfter(" · ") else label, Modifier.weight(1f, fill = false),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             if (effort != null) Detail(effort)
             if (!external && (controls.fast ?: settings?.speed) in setOf("true", "on", "ultrafast")) ControlIcon(ChatControl.Fast)
-            ControlIcon(ChatControl.Down, MaterialTheme.colorScheme.onSurfaceVariant)
+            ControlIcon(ChatControl.Down, MaterialTheme.colorScheme.onSurfaceVariant, size = if (desktop) 12.dp else 18.dp)
         }
         if (!open) return@Box
         val position = remember(density, compact) { MenuPosition(with(density) { 8.dp.roundToPx() }, compact) }

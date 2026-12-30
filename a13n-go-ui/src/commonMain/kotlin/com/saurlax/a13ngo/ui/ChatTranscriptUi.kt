@@ -128,6 +128,16 @@ internal fun CopyText(text: String) {
     }
 }
 
+internal val ComposerControlSize = 28.dp
+
+@Composable
+private fun ComposerIcon(icon: ChatControl, label: String, enabled: Boolean, click: () -> Unit) {
+    IconButton(click, Modifier.size(if (LocalDesktopUi.current) ComposerControlSize else 34.dp)
+        .semantics { contentDescription = label }, enabled = enabled) {
+        ControlIcon(icon)
+    }
+}
+
 @Composable
 internal fun ChatComposer(
     state: WorkbenchState,
@@ -179,11 +189,13 @@ internal fun ChatComposer(
                 },
             )
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (draft.attachments == null) ActionIcon(ChatControl.Plus, stringResource(Res.string.add_attachment), enabled && draft.files.size < 8, state::attach)
+        val desktop = LocalDesktopUi.current
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (desktop) 4.dp else 0.dp)) {
+            if (draft.attachments == null) ComposerIcon(ChatControl.Plus, stringResource(Res.string.add_attachment), enabled && draft.files.size < 8, state::attach)
             else draft.attachments.Picker(enabled)
             if (state.selected == null) {
-                ActionIcon(ChatControl.Settings, stringResource(Res.string.workspace_new_configured), !state.writing) {
+                ComposerIcon(ChatControl.Settings, stringResource(Res.string.workspace_new_configured), !state.writing) {
                     state.panel = if (state.catalog.needsSetup) Panel.Setup else Panel.NewChat
                 }
             }
@@ -194,9 +206,9 @@ internal fun ChatComposer(
             val stop = state.running
             val actionLabel = stringResource(if (stop) Res.string.chat_stop else Res.string.chat_send)
             val actionable = if (stop) state.stopReceipt != null && !state.cancelling else canSend
-            IconButton({ if (stop) state.stop() else state.send() }, Modifier.size(if (keyboardSend) 36.dp else 46.dp)
+            IconButton({ if (stop) state.stop() else state.send() }, Modifier.size(if (desktop) ComposerControlSize else if (keyboardSend) 36.dp else 46.dp)
                 .semantics { contentDescription = actionLabel }, enabled = actionable) {
-                Box(Modifier.size(32.dp).background(if (actionable) colors.primary else colors.onSurface.copy(alpha = .12f),
+                Box(Modifier.size(if (desktop) ComposerControlSize else 32.dp).background(if (actionable) colors.primary else colors.onSurface.copy(alpha = .12f),
                     CircleShape), contentAlignment = Alignment.Center) {
                     ControlIcon(if (stop) ChatControl.Stop else ChatControl.Send,
                         if (actionable) colors.onPrimary else colors.onSurfaceVariant)
