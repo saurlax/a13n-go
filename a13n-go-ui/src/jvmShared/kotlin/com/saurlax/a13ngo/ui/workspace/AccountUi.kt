@@ -192,7 +192,7 @@ internal fun ProviderAccount(api: WorkspaceApi, provider: AccountProvider, onRea
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(row.name, Modifier.weight(1f))
-                        Switch(row.enabled, enabled = !actions.busy, onCheckedChange = { enabled ->
+                        WorkspaceSwitch(row.enabled, enabled = !actions.busy, onCheckedChange = { enabled ->
                             scope.launch { actions.run(true) { api.request(account, JSONObject().put("enabled", enabled), "PATCH") } }
                         })
                     }

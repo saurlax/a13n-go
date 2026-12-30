@@ -118,7 +118,7 @@ internal fun ScheduleEditor(api: WorkspaceApi, row: JSONObject?, dismiss: () -> 
                 label = { Text(stringResource(Res.string.sch_prompt)) }, isError = prompt.trim().length > 65536)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(Res.string.schedule_enabled), Modifier.weight(1f))
-                Switch(enabled, { enabled = it }, enabled = !saving)
+                WorkspaceSwitch(enabled, { enabled = it }, enabled = !saving)
             }
             HorizontalDivider()
             Text(stringResource(Res.string.sch_when), style = MaterialTheme.typography.titleMedium)
@@ -183,7 +183,7 @@ internal fun ScheduleEditor(api: WorkspaceApi, row: JSONObject?, dismiss: () -> 
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(Res.string.sch_expires), Modifier.weight(1f))
-                    Switch(expires != null, { expires = if (it) ZonedDateTime.now().plusDays(7).truncatedTo(ChronoUnit.MINUTES) else null },
+                    WorkspaceSwitch(expires != null, { expires = if (it) ZonedDateTime.now().plusDays(7).truncatedTo(ChronoUnit.MINUTES) else null },
                         enabled = !saving)
                 }
                 expires?.let { ScheduleDate(it, !saving) { date -> expires = date } }

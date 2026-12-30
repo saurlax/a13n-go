@@ -46,6 +46,6 @@ private fun NoticeToggle(label: String, checked: Boolean, change: (Boolean) -> U
     Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end = 12.dp))
-        Switch(checked, onCheckedChange = null)
+        WorkspaceSwitch(checked, onCheckedChange = null)
     }
 }

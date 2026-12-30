@@ -83,7 +83,7 @@ fun LiveMobilePage(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(stringResource(Res.string.live_playback), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            Switch(checked = playback, onCheckedChange = null, enabled = canEdit)
+                            WorkspaceSwitch(checked = playback, onCheckedChange = null, enabled = canEdit)
                         }
                     }
                 }

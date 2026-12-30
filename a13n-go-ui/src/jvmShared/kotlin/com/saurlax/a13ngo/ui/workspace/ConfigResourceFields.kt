@@ -216,7 +216,7 @@ private fun ResourceDraft.Capabilities() {
     var savedSkills by remember { mutableStateOf(skills ?: mapOf("capability" to "skills")) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.cr_skills), Modifier.weight(1f))
-        Switch(skills != null, { enabled ->
+        WorkspaceSwitch(skills != null, { enabled ->
             if (skills != null) savedSkills = skills
             set("capabilities", if (enabled) capabilities + listOf(savedSkills) else capabilities.filterNot { it == skills })
         })
