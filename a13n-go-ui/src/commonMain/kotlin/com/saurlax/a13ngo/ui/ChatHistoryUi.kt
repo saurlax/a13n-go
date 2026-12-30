@@ -47,8 +47,10 @@ internal fun ChatSidebar(
             Spacer(Modifier.weight(1f))
             HistoryNavigation(state, onHistoryNavigation)
         }
-        Column(Modifier.fillMaxSize().padding(8.dp)) {
-            if (!integrated) Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val alignHeaders = !integrated && !compact
+        Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = if (alignHeaders) 0.dp else 8.dp)) {
+            val brandRow = if (alignHeaders) Modifier.height(WorkspaceHeaderHeight) else Modifier
+            if (!integrated) Row(brandRow.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 WorkspaceMark()
                 Text("a13n Go", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
                 PanelButton(stringResource(Res.string.nav_hide), hide)

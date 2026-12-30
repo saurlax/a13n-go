@@ -13,14 +13,17 @@ import org.jetbrains.compose.resources.stringResource
 internal class WindowTitleBar(val leadingInset: Dp, val controlsHeight: Dp, val dragArea: @Composable () -> Unit)
 internal val LocalWindowTitleBar = staticCompositionLocalOf<WindowTitleBar?> { null }
 
+internal val WorkspaceHeaderHeight = 50.dp
+
 @Composable
 internal fun WorkspaceHeader(leading: Boolean, content: @Composable RowScope.() -> Unit) {
     val bar = LocalWindowTitleBar.current
     val start = if (leading && bar != null) maxOf(8.dp, bar.leadingInset) else 8.dp
-    Box(Modifier.fillMaxWidth().height(if (bar == null) 50.dp else maxOf(38.dp, bar.controlsHeight))) {
+    val controlsHeight = bar?.controlsHeight ?: WorkspaceHeaderHeight
+    Box(Modifier.fillMaxWidth().height(maxOf(38.dp, controlsHeight))) {
         bar?.dragArea?.invoke()
         Row(
-            Modifier.fillMaxWidth().height(bar?.controlsHeight ?: 50.dp).padding(start = start, end = 8.dp),
+            Modifier.fillMaxWidth().height(controlsHeight).padding(start = start, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (bar == null) content()
