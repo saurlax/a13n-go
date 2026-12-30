@@ -545,7 +545,7 @@
     <string name="workspace_shares">分享链接</string>
     <string name="workspace_files">文件与变更</string>
     <string name="workspace_profiles">环境配置</string>
-    <string name="workspace_extensions">工具与记忆</string>
+    <string name="workspace_extensions">工具</string>
     <string name="workspace_skills">技能</string>
     <string name="workspace_mcp">MCP 连接</string>
     <string name="workspace_servers">MCP 服务器</string>

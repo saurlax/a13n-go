@@ -65,7 +65,6 @@ internal fun ChatSidebar(
                         NavRow(ChatControl.Search, stringResource(Res.string.nav_search), !state.writing) { state.panel = Panel.Search }
                         NavRow(ChatControl.Inbox, stringResource(Res.string.nav_inbox), !state.writing) { state.panel = Panel.Inbox }
                         NavRow(ChatControl.Calendar, stringResource(Res.string.nav_schedules)) { state.panel = Panel.Schedules }
-                        NavRow(ChatControl.Memory, stringResource(Res.string.workspace_memory)) { state.panel = Panel.Memory }
                         MobileShortcut(state)
                         if (count > 0) NavRow(ChatControl.Draft, stringResource(Res.string.nav_drafts) + "  $count", !state.writing) { state.panel = Panel.Drafts }
                         HistoryDisplay(state)

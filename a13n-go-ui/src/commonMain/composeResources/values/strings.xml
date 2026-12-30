@@ -545,7 +545,7 @@
     <string name="workspace_shares">Shared links</string>
     <string name="workspace_files">Files and changes</string>
     <string name="workspace_profiles">Environment profiles</string>
-    <string name="workspace_extensions">Tools and memory</string>
+    <string name="workspace_extensions">Tools</string>
     <string name="workspace_skills">Skills</string>
     <string name="workspace_mcp">MCP connections</string>
     <string name="workspace_servers">MCP servers</string>

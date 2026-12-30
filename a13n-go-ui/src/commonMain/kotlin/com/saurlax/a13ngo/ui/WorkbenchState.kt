@@ -24,7 +24,7 @@ internal class Draft(api: ChatUiApi, writing: () -> Boolean) {
     val hasContent get() = text.isNotBlank() || names.isNotEmpty()
 }
 
-internal enum class Panel { Search, Drafts, Archive, Inbox, Schedules, Memory, Mobile, Settings, NewChat, Setup, Project }
+internal enum class Panel { Search, Drafts, Archive, Inbox, Schedules, Mobile, Settings, NewChat, Setup, Project }
 
 internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineScope) {
     var appearance by mutableStateOf(NativeAppearance.System)

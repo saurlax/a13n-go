@@ -79,11 +79,7 @@ internal actual fun WorkspacePanels(state: WorkbenchState, keyboardSend: Boolean
     }
     if (panel == null && target == null) return
     key(panel, task) {
-        val initial = when (panel) {
-            Panel.Memory -> WorkspaceTool.Memory
-            Panel.NewChat -> WorkspaceTool.NewChat
-            else -> target
-        }
+        val initial = if (panel == Panel.NewChat) WorkspaceTool.NewChat else target
         val selected = if (panel == Panel.NewChat) null else thread ?: state.selected
         val stack = remember { mutableStateListOf<ToolPage>() }
         var setup by remember { mutableStateOf(if (panel == Panel.Setup) {
