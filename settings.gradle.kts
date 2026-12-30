@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "a13n-go"
-include(":app")
+include(":app", ":a13n-go-hui")

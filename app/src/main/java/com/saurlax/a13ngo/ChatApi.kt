@@ -3,6 +3,7 @@ package com.saurlax.a13ngo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.saurlax.a13ngo.hui.HuiEndpoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -106,11 +107,12 @@ internal data class ChatOperation(val status: String, val failure: String?) {
 
 internal class ChatRequestException(val status: Int? = null) : IOException()
 
-internal class ChatApi(address: Uri) {
-    val origin = address.buildUpon().encodedPath("").clearQuery().fragment(null).build().toString()
-    private val local = address.scheme == "http"
-    private val key = address.buildUpon().encodedQuery(address.encodedFragment).fragment(null).build()
-        .getQueryParameter("api_key")
+internal class ChatApi(private val endpoint: HuiEndpoint) {
+    constructor(address: Uri) : this(HuiEndpoint.fromLoginUrl(address.toString()))
+
+    val origin = endpoint.origin
+    private val local = endpoint.origin.startsWith("http://")
+    private val key = endpoint.apiKey
 
     suspend fun setup(rediscover: Boolean = false): ChatSetup {
         val path = if (rediscover) "/api/setup?rediscover=true" else "/api/setup"

@@ -1,6 +1,6 @@
 plugins {
-    id("com.android.application") version "9.2.1"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 val releaseTag = providers.environmentVariable("RELEASE_TAG").orNull
@@ -42,6 +42,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":a13n-go-hui"))
     implementation(platform("androidx.compose:compose-bom:2025.08.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")

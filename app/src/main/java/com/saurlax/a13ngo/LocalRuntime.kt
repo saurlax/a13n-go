@@ -2,6 +2,7 @@ package com.saurlax.a13ngo
 
 import android.app.Activity
 import android.net.ConnectivityManager
+import com.saurlax.a13ngo.hui.HuiEndpoint
 import com.saurlax.a13ngo.mobile.MobileModule
 import java.io.File
 import java.io.IOException
@@ -60,7 +61,7 @@ class LocalRuntime(private val context: Activity) {
         }
     }
 
-    fun run(progress: (Stage) -> Unit, ready: (String) -> Unit) {
+    fun run(progress: (Stage) -> Unit, ready: (HuiEndpoint) -> Unit) {
         if (stopped) return
         prepare()
         if (stopped) return
@@ -88,7 +89,7 @@ class LocalRuntime(private val context: Activity) {
         }
     }
 
-    private fun launch(dev: File, progress: (Stage) -> Unit, ready: (String) -> Unit) {
+    private fun launch(dev: File, progress: (Stage) -> Unit, ready: (HuiEndpoint) -> Unit) {
         val launcher = File(context.applicationInfo.nativeLibraryDir, "libtawcroot.so")
         val key = UUID.randomUUID().toString()
         val port = ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
@@ -114,7 +115,7 @@ class LocalRuntime(private val context: Activity) {
 
     private fun serve(
         builder: ProcessBuilder, bridge: NativeBridge, origin: String, key: String,
-        progress: (Stage) -> Unit, ready: (String) -> Unit,
+        progress: (Stage) -> Unit, ready: (HuiEndpoint) -> Unit,
     ) {
         val child = builder.start()
         val recent = ArrayDeque<String>()
@@ -149,7 +150,7 @@ class LocalRuntime(private val context: Activity) {
                         }
                         serving = true
                         progress(Stage.OPENING)
-                        ready("$origin/#api_key=$key")
+                        ready(HuiEndpoint(origin, key))
                     } else when {
                         safe.startsWith("Starting Harness UI") -> progress(Stage.LAUNCHING)
                     }

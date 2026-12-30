@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.saurlax.a13ngo.LocalRuntime.Stage
+import com.saurlax.a13ngo.hui.HuiEndpoint
 import java.io.IOException
 import java.net.URI
 import okhttp3.HttpUrl
@@ -346,9 +347,9 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
-                    ready = { url ->
+                    ready = { endpoint: HuiEndpoint ->
                         runOnUiThread {
-                            if (runtime === local && !isFinishing) showWorkspace(Uri.parse(url), local = true)
+                            if (runtime === local && !isFinishing) showWorkspace(Uri.parse(endpoint.browserUrl), local = true)
                         }
                     },
                 )
