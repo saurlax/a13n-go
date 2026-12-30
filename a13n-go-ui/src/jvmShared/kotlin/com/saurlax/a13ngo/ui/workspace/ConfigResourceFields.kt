@@ -1,6 +1,10 @@
 package com.saurlax.a13ngo.ui.workspace
 
-import com.saurlax.a13ngo.ui.rowAction
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nSelect
+import com.saurlax.a13ngo.ui.components.A13nSwitch
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,7 +31,7 @@ internal fun ResourceHint(label: StringResource) {
 
 @Composable
 private fun ResourceDraft.fieldText(path: String, label: StringResource, lines: Int = 1, locked: Boolean = false) {
-    OutlinedTextField(field(path)?.toString().orEmpty(), { set(path, it.ifEmpty { null }) }, Modifier.fillMaxWidth(),
+    A13nTextField(field(path)?.toString().orEmpty(), { set(path, it.ifEmpty { null }) }, Modifier.fillMaxWidth(),
         readOnly = locked, label = { Text(stringResource(label)) }, singleLine = lines == 1, minLines = lines,
         maxLines = if (lines == 1) 1 else 16)
 }
@@ -35,7 +39,7 @@ private fun ResourceDraft.fieldText(path: String, label: StringResource, lines: 
 @Composable
 private fun ResourceDraft.number(path: String, label: StringResource, decimal: Boolean = false) {
     var input by remember(path) { mutableStateOf(field(path)?.toString().orEmpty()) }
-    OutlinedTextField(input, {
+    A13nTextField(input, {
         input = it
         val value = if (decimal) it.toDoubleOrNull()?.takeIf { n -> n.isFinite() } else it.toLongOrNull()
         if (it.isNotBlank() && value == null) invalid[path] = true else invalid.remove(path)
@@ -45,20 +49,9 @@ private fun ResourceDraft.number(path: String, label: StringResource, decimal: B
 
 @Composable
 private fun Choice(label: StringResource, current: String, options: List<String>, select: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
-            Text(stringResource(label), Modifier.weight(1f))
-            Text(current.ifEmpty { stringResource(Res.string.cr_inherit) })
-        }
-        DropdownMenu(open, { open = false }) {
-            options.forEach { option ->
-                DropdownMenuItem({ Text(option.ifEmpty { stringResource(Res.string.cr_inherit) }) }, {
-                    open = false
-                    if (option != current) select(option)
-                })
-            }
-        }
+    val inherit = stringResource(Res.string.cr_inherit)
+    A13nSelect(stringResource(label), current.ifEmpty { inherit }, options.map { it.ifEmpty { inherit } }, true) {
+        if (options[it] != current) select(options[it])
     }
 }
 
@@ -74,16 +67,16 @@ private fun ResourceDraft.Arguments(path: String, inherit: Boolean) {
     Section(Res.string.cr_args)
     args.forEachIndexed { index, arg ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(arg.toString(), { value ->
+            A13nTextField(arg.toString(), { value ->
                 set(path, args.mapIndexed { position, item -> if (position == index) value else item })
             }, Modifier.weight(1f), label = { Text(stringResource(Res.string.cr_argument, index + 1)) }, maxLines = 5)
-            TextButton(onClick = { set(path, args.toMutableList().apply { removeAt(index) }) }) {
+            A13nTextButton(onClick = { set(path, args.toMutableList().apply { removeAt(index) }) }) {
                 Text(stringResource(Res.string.cr_delete))
             }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { set(path, args + "") }) { Text(stringResource(Res.string.cr_add)) }
+        A13nTextButton(onClick = { set(path, args + "") }) { Text(stringResource(Res.string.cr_add)) }
         if (inherit) {
             FilterChip(current == null, { set(path, null) }, { Text(stringResource(Res.string.cr_inherit)) })
             FilterChip(current?.isEmpty() == true, { set(path, emptyList<String>()) }, { Text(stringResource(Res.string.cr_none)) })
@@ -96,7 +89,7 @@ private fun ResourceDraft.lines(path: String, label: StringResource, paths: Bool
     val list = field(path) as? List<*>
     val originals = remember(path) { if (paths) list.orEmpty().map { it.resourceMap() } else emptyList() }
     var input by remember(path) { mutableStateOf(list.orEmpty().joinToString("\n") { if (paths) it.resourceMap()["path"].toString() else it.toString() }) }
-    OutlinedTextField(input, { text ->
+    A13nTextField(input, { text ->
         input = text
         val entries = text.lines().filter { it.isNotBlank() }
         set(path, when {
@@ -136,7 +129,7 @@ private fun ResourceDraft.reference(path: String, label: StringResource, ids: Li
     var search by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(label)) }, text = {
         Column {
-            OutlinedTextField(search, { search = it }, singleLine = true, label = { Text(stringResource(Res.string.cr_search)) })
+            A13nTextField(search, { search = it }, singleLine = true, label = { Text(stringResource(Res.string.cr_search)) })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(choice == null, { choice = null }, { Text(stringResource(Res.string.cr_inherit)) })
                 if (many) FilterChip(choice?.isEmpty() == true, { choice = emptyList() }, { Text(stringResource(Res.string.cr_none)) })
@@ -157,15 +150,15 @@ private fun ResourceDraft.reference(path: String, label: StringResource, ids: Li
             }
         }
     }, confirmButton = {
-        TextButton({ set(path, if (many) choice else choice?.firstOrNull()); open = false }) { Text(stringResource(Res.string.action_ok)) }
-    }, dismissButton = { TextButton({ open = false }) { Text(stringResource(Res.string.action_cancel)) } })
+        A13nTextButton({ set(path, if (many) choice else choice?.firstOrNull()); open = false }) { Text(stringResource(Res.string.action_ok)) }
+    }, dismissButton = { A13nTextButton({ open = false }) { Text(stringResource(Res.string.action_cancel)) } })
 }
 
 @Composable
 private fun ResourceDraft.yaml(path: String, label: StringResource, list: Boolean = false) {
     val key = path.substringAfterLast('.')
     var input by remember(path) { mutableStateOf(field(path)?.let { dumpConfig(mapOf(key to it)) }.orEmpty()) }
-    OutlinedTextField(input, { text ->
+    A13nTextField(input, { text ->
         input = text
         dirty = true
         try {
@@ -200,7 +193,7 @@ private fun ResourceDraft.ModelFields(sources: List<ResourceSource>, labels: Map
             set("authentication", mapOf("kind" to auth, it to ""))
         }
         val key = if (env) "authentication.env" else "authentication.credential_ref"
-        OutlinedTextField(field(key)?.toString().orEmpty(), { set(key, it) }, Modifier.fillMaxWidth(), singleLine = true,
+        A13nTextField(field(key)?.toString().orEmpty(), { set(key, it) }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text(stringResource(if (env) Res.string.cr_env else Res.string.cr_reference)) })
     }
     if (auth == "plugin_subscription") fieldText("authentication.provider", Res.string.cr_provider)
@@ -227,7 +220,7 @@ private fun ResourceDraft.Capabilities() {
     var savedSkills by remember { mutableStateOf(skills ?: mapOf("capability" to "skills")) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(Res.string.cr_skills), Modifier.weight(1f))
-        Switch(skills != null, { enabled ->
+        A13nSwitch(skills != null, { enabled ->
             if (skills != null) savedSkills = skills
             set("capabilities", if (enabled) capabilities + listOf(savedSkills) else capabilities.filterNot { it == skills })
         })
@@ -235,7 +228,7 @@ private fun ResourceDraft.Capabilities() {
     if (skills != null) {
         val config = skills["configuration"].resourceMap()
         var roots by remember { mutableStateOf((config["roots"] as? List<*>)?.joinToString("\n").orEmpty()) }
-        OutlinedTextField(roots, { input ->
+        A13nTextField(roots, { input ->
             roots = input
             val next = config + ("roots" to input.lines().filter { it.isNotBlank() })
             set("capabilities", capabilities.map { if (it == skills) skills + ("configuration" to next) else it })
@@ -244,7 +237,7 @@ private fun ResourceDraft.Capabilities() {
     }
     val other = capabilities.filterNot { it == skills }
     var names by remember { mutableStateOf(other.joinToString("\n") { it.resourceMap()["capability"].toString() }) }
-    OutlinedTextField(names, { text ->
+    A13nTextField(names, { text ->
         names = text
         val requested = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if ("skills" in requested) invalid["capabilities"] = true else invalid.remove("capabilities")
@@ -270,7 +263,7 @@ private fun ResourceDraft.McpFields() {
         }
         ResourceHint(if (omittedSecrets) Res.string.cr_omitted else Res.string.cr_keep_saved)
         if (remote) {
-            OutlinedTextField(field("transport.url")?.toString().orEmpty(), { set("transport.url", it) }, Modifier.fillMaxWidth(),
+            A13nTextField(field("transport.url")?.toString().orEmpty(), { set("transport.url", it) }, Modifier.fillMaxWidth(),
                 singleLine = true, label = { Text(stringResource(Res.string.cr_url)) })
             number("transport.init_timeout_seconds", Res.string.cr_timeout, decimal = true)
             yaml("transport.headers", Res.string.cr_headers)
@@ -289,7 +282,7 @@ private fun ResourceDraft.McpFields() {
     Section(Res.string.cr_tools)
     if (!connection) lines("tools", Res.string.cr_tools)
     fieldText("authority", Res.string.cr_authority)
-    OutlinedTextField(field("tool_prefix")?.toString().orEmpty(), { set("tool_prefix", it.toBooleanStrictOrNull() ?: it.ifEmpty { null }) },
+    A13nTextField(field("tool_prefix")?.toString().orEmpty(), { set("tool_prefix", it.toBooleanStrictOrNull() ?: it.ifEmpty { null }) },
         Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.cr_prefix)) }, singleLine = true,
         supportingText = { Text(stringResource(Res.string.cr_prefix_hint)) })
 }

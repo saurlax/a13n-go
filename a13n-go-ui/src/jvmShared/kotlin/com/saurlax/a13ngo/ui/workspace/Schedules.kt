@@ -1,7 +1,9 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import com.saurlax.a13ngo.ui.WorkspaceThread
-import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -41,7 +43,7 @@ private fun schedulePages(api: WorkspaceApi, path: String) = WorkspaceItems { cu
 }
 
 @Composable
-internal fun NativeSchedules(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit): Unit = key(api) {
+internal fun NativeSchedules(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit, showTitle: Boolean = false): Unit = key(api) {
     val schedules = remember { schedulePages(api, schedulePath) }
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<JSONObject?>(null) }
@@ -50,8 +52,9 @@ internal fun NativeSchedules(api: WorkspaceApi, onThread: (WorkspaceThread) -> U
     LaunchedEffect(schedules) { schedules.load() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.End) {
-            Button(onClick = { editing = true }, enabled = !schedules.busy) { Text(stringResource(Res.string.sch_create)) }
+            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (showTitle) Text(stringResource(Res.string.nav_schedules), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            A13nButton(onClick = { editing = true }, enabled = !schedules.busy) { Text(stringResource(Res.string.sch_create)) }
         }
         ScheduleList(schedules, Res.string.schedule_empty, "schedule_id") { row ->
             Surface(shape = RoundedCornerShape(16.dp)) {
@@ -63,7 +66,7 @@ internal fun NativeSchedules(api: WorkspaceApi, onThread: (WorkspaceThread) -> U
                         color = MaterialTheme.colorScheme.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
                     ScheduleSummary(row)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { selected = row }, enabled = !schedules.busy) {
+                        A13nTextButton(onClick = { selected = row }, enabled = !schedules.busy) {
                             Text(stringResource(Res.string.sch_details))
                         }
                         Spacer(Modifier.weight(1f))
@@ -71,7 +74,7 @@ internal fun NativeSchedules(api: WorkspaceApi, onThread: (WorkspaceThread) -> U
                         if (changing == row.scheduleUrl) {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else if (status != "completed") {
-                            TextButton(enabled = !schedules.busy, onClick = {
+                            A13nTextButton(enabled = !schedules.busy, onClick = {
                                 scope.launch {
                                     changing = row.scheduleUrl
                                     try {
@@ -135,7 +138,7 @@ private fun ScheduleList(
         state.issue?.let {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 ChatIssueText(it, Modifier.weight(1f))
-                TextButton(onClick = { scope.launch { state.refresh() } }) { Text(stringResource(Res.string.retry)) }
+                A13nTextButton(onClick = { scope.launch { state.refresh() } }) { Text(stringResource(Res.string.retry)) }
             }
         }
         RefreshPanel(state.refreshing, { scope.launch { state.pullToRefresh() } }, Modifier.fillMaxSize()) {
@@ -145,7 +148,7 @@ private fun ScheduleList(
                 item {
                     when {
                         state.loading && !state.refreshing -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        state.next != null -> TextButton(enabled = !state.busy, onClick = { scope.launch { state.load() } }) {
+                        state.next != null -> A13nTextButton(enabled = !state.busy, onClick = { scope.launch { state.load() } }) {
                             Text(stringResource(Res.string.workspace_load_more))
                         }
                         state.items.isEmpty() && !state.busy && state.issue == null -> Text(stringResource(empty),
@@ -184,10 +187,10 @@ private fun ScheduleDetail(
     val completed = row.getString("status") == "completed"
     ScheduleDialog(dismiss) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = dismiss) { Text(stringResource(Res.string.sch_close)) }
+            A13nTextButton(onClick = dismiss) { Text(stringResource(Res.string.sch_close)) }
             Spacer(Modifier.weight(1f))
-            if (!completed) TextButton(onClick = edit) { Text(stringResource(Res.string.sch_edit)) }
-            TextButton(onClick = { command = Command.Delete }) {
+            if (!completed) A13nTextButton(onClick = edit) { Text(stringResource(Res.string.sch_edit)) }
+            A13nTextButton(onClick = { command = Command.Delete }) {
                 Text(stringResource(Res.string.sch_delete), color = MaterialTheme.colorScheme.error)
             }
         }
@@ -211,7 +214,7 @@ private fun ScheduleDetail(
                 HorizontalDivider()
                 if (thread != null) {
                     val title = row.scheduleValue("thread_title")
-                    TextButton(onClick = { dismiss(); onThread(WorkspaceThread(thread, title)) }) {
+                    A13nTextButton(onClick = { dismiss(); onThread(WorkspaceThread(thread, title)) }) {
                         Text(stringResource(Res.string.sch_target_chat, title ?: thread))
                     }
                 } else {
@@ -220,7 +223,7 @@ private fun ScheduleDetail(
                         target.scheduleValue(key)?.let { Text("${stringResource(label)} · $it") }
                     }
                 }
-                if (!completed) Button(onClick = { command = Command.Run }) { Text(stringResource(Res.string.sch_run)) }
+                if (!completed) A13nButton(onClick = { command = Command.Run }) { Text(stringResource(Res.string.sch_run)) }
                 Text(stringResource(Res.string.sch_prompt), style = MaterialTheme.typography.titleMedium)
                 Text(row.getString("prompt"))
             }
@@ -246,9 +249,9 @@ private fun ScheduleDetail(
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                 },
-                dismissButton = { TextButton(onClick = cancel, enabled = !busy) { Text(stringResource(Res.string.sch_cancel)) } },
+                dismissButton = { A13nTextButton(onClick = cancel, enabled = !busy) { Text(stringResource(Res.string.sch_cancel)) } },
                 confirmButton = {
-                    TextButton(enabled = !busy && !changed, onClick = {
+                    A13nTextButton(enabled = !busy && !changed, onClick = {
                         if (!busy) {
                             busy = true
                             issue = null
@@ -308,10 +311,10 @@ private fun ScheduleRun(api: WorkspaceApi, run: JSONObject, open: (String) -> Un
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
             run.scheduleValue("thread_id")?.let { id ->
-                TextButton(onClick = { open(id) }) { Text(stringResource(Res.string.sch_open)) }
+                A13nTextButton(onClick = { open(id) }) { Text(stringResource(Res.string.sch_open)) }
             }
             issue?.let { ChatIssueText(it) }
-            if (unread) TextButton(enabled = !busy, onClick = {
+            if (unread) A13nTextButton(enabled = !busy, onClick = {
                 if (!busy) {
                     busy = true
                     issue = null

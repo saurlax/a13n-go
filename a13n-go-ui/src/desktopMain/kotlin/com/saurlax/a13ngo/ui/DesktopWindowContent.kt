@@ -3,6 +3,7 @@ package com.saurlax.a13ngo.ui
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.window.WindowDraggableArea
+import com.saurlax.a13ngo.ui.components.A13nTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -13,6 +14,11 @@ import androidx.compose.ui.window.WindowState
 
 @Composable
 fun FrameWindowScope.DesktopWindowContent(state: WindowState, content: @Composable () -> Unit) {
+    A13nTheme.Desktop { DesktopTitleBar(state, content) }
+}
+
+@Composable
+private fun FrameWindowScope.DesktopTitleBar(state: WindowState, content: @Composable () -> Unit) {
     if (!System.getProperty("os.name").startsWith("Mac")) {
         content()
         return
@@ -30,7 +36,7 @@ fun FrameWindowScope.DesktopWindowContent(state: WindowState, content: @Composab
     val bar = remember(window, fullscreen) {
         // Plain JVM launches from the IDE have no NSToolbar.
         WindowTitleBar(
-            leadingInset = if (fullscreen) 0.dp else 84.dp,
+            leadingInset = if (fullscreen) 0.dp else 76.dp,
             controlsHeight = if (fullscreen) 38.dp else nativeHeight ?: 28.dp,
         ) {
             if (!fullscreen) WindowDraggableArea(Modifier.fillMaxSize().pointerInput(state) {

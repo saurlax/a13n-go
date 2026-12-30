@@ -1,5 +1,7 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import com.saurlax.a13ngo.ui.HistoryThread
 import com.saurlax.a13ngo.ui.WorkspaceThread
 import androidx.compose.foundation.layout.Arrangement
@@ -10,9 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,7 +86,7 @@ internal fun HistoryActionDialog(
                     if (target.metadataVersion != row.metadataVersion) {
                         Text(stringResource(Res.string.chat_current_title, target.thread.title ?: stringResource(Res.string.chat_new)))
                     }
-                    OutlinedTextField(
+                    A13nTextField(
                         value = title,
                         onValueChange = { title = it },
                         singleLine = true,
@@ -115,7 +115,7 @@ internal fun HistoryActionDialog(
         },
         confirmButton = {
             if (confirm && (!deleting || issue == null)) {
-                TextButton(enabled = ready, onClick = { submitting = true }) {
+                A13nTextButton(enabled = ready, onClick = { submitting = true }) {
                     val label = when {
                         conflict -> Res.string.chat_reload
                         renaming -> Res.string.chat_save
@@ -128,7 +128,7 @@ internal fun HistoryActionDialog(
         },
         dismissButton = {
             if (!submitting) {
-                TextButton(onClick = { onClose(issue != null || target != row) }) {
+                A13nTextButton(onClick = { onClose(issue != null || target != row) }) {
                     Text(stringResource(if (confirm) Res.string.action_cancel else Res.string.action_ok))
                 }
             }

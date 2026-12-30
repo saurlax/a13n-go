@@ -1,14 +1,15 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nSwitch
+import com.saurlax.a13ngo.ui.components.switchAction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -25,7 +26,7 @@ fun NotificationSettings(
         if (enabled) {
             if (!allowed) {
                 Text(stringResource(Res.string.notice_blocked), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = openSettings) { Text(stringResource(Res.string.notice_system)) }
+                A13nButton(onClick = openSettings, outlined = true) { Text(stringResource(Res.string.notice_system)) }
             } else {
                 Text(stringResource(if (connected) Res.string.notice_active else Res.string.notice_connecting),
                     color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -43,9 +44,9 @@ fun NotificationSettings(
 
 @Composable
 private fun NoticeToggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change).padding(horizontal = 12.dp, vertical = 8.dp),
+    Row(Modifier.fillMaxWidth().switchAction(checked, change = change).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end = 12.dp))
-        Switch(checked, onCheckedChange = null)
+        A13nSwitch(checked, onCheckedChange = null)
     }
 }

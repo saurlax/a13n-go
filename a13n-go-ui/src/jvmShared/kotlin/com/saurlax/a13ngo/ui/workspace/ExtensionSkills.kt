@@ -1,6 +1,8 @@
 package com.saurlax.a13ngo.ui.workspace
 
-import com.saurlax.a13ngo.ui.rowAction
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -121,13 +123,13 @@ internal fun ExtensionSkills(api: WorkspaceApi, actions: ExtensionActions) {
         }
         if (config != null) item {
             ExtensionNote(stringResource(if (config.entry == null) Res.string.ext_skills_off else Res.string.ext_skills_on))
-            if (config.writable) TextButton({ edit = true }, enabled = !actions.busy) {
+            if (config.writable) A13nTextButton({ edit = true }, enabled = !actions.busy) {
                 Text(stringResource(if (config.entry == null) Res.string.ext_enable else Res.string.ext_roots))
             }
         }
         if (filtered != null) {
             if (!catalog.isNullOrEmpty()) item {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                A13nTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(Res.string.ext_search)) })
             }
             if (filtered.isEmpty()) item {
@@ -155,7 +157,7 @@ internal fun ExtensionSkills(api: WorkspaceApi, actions: ExtensionActions) {
                         ExtensionNote(item.getString("logical_path"))
                     }
                 }
-            }, confirmButton = { TextButton({ detail = null }) { Text(stringResource(Res.string.action_ok)) } })
+            }, confirmButton = { A13nTextButton({ detail = null }) { Text(stringResource(Res.string.action_ok)) } })
     }
     if (edit && current != null && config != null) {
         var rootsText by remember { mutableStateOf(config.roots.joinToString("\n")) }
@@ -166,13 +168,13 @@ internal fun ExtensionSkills(api: WorkspaceApi, actions: ExtensionActions) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(current.name)
                 ExtensionNote(stringResource(Res.string.ext_root_help))
-                OutlinedTextField(rootsText, { rootsText = it }, minLines = 3, maxLines = 6, isError = invalid,
+                A13nTextField(rootsText, { rootsText = it }, minLines = 3, maxLines = 6, isError = invalid,
                     label = { Text(stringResource(Res.string.ext_paths)) })
                 if (invalid) Text(stringResource(Res.string.ext_invalid_paths), color = MaterialTheme.colorScheme.error)
                 ExtensionNote(current.path)
             }
         }, confirmButton = {
-            TextButton({
+            A13nTextButton({
                 edit = false
                 actions.run {
                     val body = skillYaml { config.withRoots(roots) }
@@ -183,6 +185,6 @@ internal fun ExtensionSkills(api: WorkspaceApi, actions: ExtensionActions) {
             }, enabled = !invalid && (config.entry == null || roots != config.roots)) {
                 Text(stringResource(Res.string.ext_save))
             }
-        }, dismissButton = { TextButton({ edit = false }) { Text(stringResource(Res.string.action_cancel)) } })
+        }, dismissButton = { A13nTextButton({ edit = false }) { Text(stringResource(Res.string.action_cancel)) } })
     }
 }

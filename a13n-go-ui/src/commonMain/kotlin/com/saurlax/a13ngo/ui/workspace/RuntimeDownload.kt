@@ -1,5 +1,8 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nSelect
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,19 +64,19 @@ fun RuntimeDownload(
                     Text(stringResource(Res.string.runtime_verified, (verified - 1).coerceAtLeast(0), libraryCount),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 } else {
-                    SetupSelect(stringResource(Res.string.runtime_sources), sources.indices.toList(), source, true,
+                    A13nSelect(stringResource(Res.string.runtime_sources), sources.indices.toList(), source, true,
                         { sources[it] }, selectSource)
                     if (custom) {
                         val invalid = mirror.isNotBlank() && !valid
-                        OutlinedTextField(mirror, changeMirror, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                            shape = RoundedCornerShape(14.dp), label = { Text(stringResource(Res.string.runtime_url)) },
+                        A13nTextField(mirror, changeMirror, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            mobileShape = RoundedCornerShape(14.dp), label = { Text(stringResource(Res.string.runtime_url)) },
                             placeholder = { Text("https://mirror.example.org/simple/") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), isError = invalid,
                             supportingText = if (invalid) ({ Text(stringResource(Res.string.runtime_invalid)) }) else null)
                     }
                 }
             }
-            Button(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp),
+            A13nButton(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).heightIn(min = 52.dp),
                 enabled = if (running) !installing else valid,
                 onClick = action) {
                 Text(stringResource(when {

@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -15,7 +16,7 @@ import org.jetbrains.compose.resources.stringResource
 internal actual fun HistoryDisplay(state: WorkbenchState) {
     val display = LocalHistoryDisplay.current
     Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(Res.string.chat_history), style = MaterialTheme.typography.labelMedium,
+        Text(stringResource(if (display.grouping == HistoryGrouping.Projects) Res.string.chat_history_project else display.grouping.label), style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         HistoryDisplayMenu(display.grouping, display::groupBy, display.fields, display::toggle)
     }
@@ -43,9 +44,9 @@ internal actual fun historyItems(state: WorkbenchState, compact: Boolean, open: 
                 itemsIndexed(rows, key = { _, row -> "thread:" + row.thread.id }) { index, row ->
                     val thread = threads.getValue(row.thread.id)
                     HistoryRow(
-                        row, state.selected?.id == thread.id, metadata = { HistoryRowMetadata(row, display.fields) },
+                        row, state.panel == null && state.selected?.id == thread.id, metadata = { HistoryRowMetadata(row, display.fields) },
                         enabled = !state.writing,
-                        canOpen = compact || state.selected?.id != thread.id || state.readFailed || row.readReceipt != null,
+                        canOpen = state.panel != null || compact || state.selected?.id != thread.id || state.readFailed || row.readReceipt != null,
                         sortable = display.grouping == HistoryGrouping.Projects && !row.pinned,
                         canMoveUp = rows.getOrNull(index - 1)?.bucket == row.bucket,
                         canMoveDown = rows.getOrNull(index + 1)?.bucket == row.bucket,
@@ -107,7 +108,7 @@ internal actual fun ChatTimeline(state: WorkbenchState, modifier: Modifier) {
         if (running || state.loadingChat) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         items(rows, key = { it.key }) { ChatTranscriptRow(it, api, running) }
         if (state.older != null) item {
-            TextButton(onClick = state::loadOlder, enabled = !state.loadingOlder && !running) {
+            A13nTextButton(onClick = state::loadOlder, enabled = !state.loadingOlder && !running) {
                 Text(stringResource(if (state.loadingOlder) Res.string.chat_loading else Res.string.chat_earlier))
             }
         }

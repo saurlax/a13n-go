@@ -1,5 +1,8 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,11 +27,11 @@ fun AttachmentMenu(
     var expanded by remember { mutableStateOf(false) }
     Box {
         ActionIcon(ChatControl.Plus, stringResource(Res.string.att_add), enabled) { expanded = true }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        A13nDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             val options = listOf(Res.string.att_images to photos, Res.string.att_files to files,
                 Res.string.att_camera to camera, Res.string.att_paste to paste)
             options.forEach { (label, action) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, enabled = enabled && (hasRoom || label == Res.string.att_paste),
+                A13nDropdownMenuItem(text = { Text(stringResource(label)) }, enabled = enabled && (hasRoom || label == Res.string.att_paste),
                     onClick = { expanded = false; action() })
             }
         }
@@ -66,7 +69,7 @@ fun AttachmentChip(
                     }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
             }
-            if (issue != null && retry != null) TextButton(onClick = retry, enabled = enabled) { Text(stringResource(Res.string.retry)) }
+            if (issue != null && retry != null) A13nTextButton(onClick = retry, enabled = enabled) { Text(stringResource(Res.string.retry)) }
             val label = stringResource(Res.string.att_remove, name)
             ActionIcon(ChatControl.Close, label, enabled, remove)
         }
@@ -76,7 +79,7 @@ fun AttachmentChip(
         Surface(shape = RoundedCornerShape(20.dp)) {
             Column(horizontalAlignment = Alignment.End) {
                 Image(image, name, Modifier.fillMaxWidth().heightIn(max = 420.dp))
-                TextButton(onClick = { preview = false }) { Text(stringResource(Res.string.action_ok)) }
+                A13nTextButton(onClick = { preview = false }) { Text(stringResource(Res.string.action_ok)) }
             }
         }
     }
@@ -103,10 +106,10 @@ fun ConfirmSharedContent(
             }
         },
         confirmButton = {
-            TextButton(enabled = !full, onClick = confirm) { Text(stringResource(Res.string.att_add_draft)) }
+            A13nTextButton(enabled = !full, onClick = confirm) { Text(stringResource(Res.string.att_add_draft)) }
         },
         dismissButton = {
-            TextButton(onClick = dismiss) { Text(stringResource(Res.string.action_cancel)) }
+            A13nTextButton(onClick = dismiss) { Text(stringResource(Res.string.action_cancel)) }
         },
     )
 }

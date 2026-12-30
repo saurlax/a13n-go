@@ -1,8 +1,9 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nIconButton
+import com.saurlax.a13ngo.ui.components.A13nTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,8 +14,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 enum class ChatControl(data: String) {
@@ -55,7 +54,7 @@ enum class ChatControl(data: String) {
 }
 
 @Composable
-fun ControlIcon(icon: ChatControl, tint: Color = LocalContentColor.current, size: androidx.compose.ui.unit.Dp = 18.dp) {
+fun ControlIcon(icon: ChatControl, tint: Color = LocalContentColor.current, size: androidx.compose.ui.unit.Dp = A13nTheme.iconSize) {
     Canvas(Modifier.size(size)) {
         scale(this.size.width / 24, pivot = Offset.Zero) {
             drawPath(icon.path, tint, style = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -65,14 +64,14 @@ fun ControlIcon(icon: ChatControl, tint: Color = LocalContentColor.current, size
 
 @Composable
 internal fun PanelButton(label: String, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(40.dp).semantics { contentDescription = label }) {
+    A13nIconButton(label, onClick, modifier = if (LocalDesktopUi.current) Modifier else Modifier.size(40.dp)) {
         ControlIcon(ChatControl.Panel)
     }
 }
 
 @Composable
 fun ActionIcon(icon: ChatControl, label: String, enabled: Boolean = true, click: () -> Unit) {
-    IconButton(click, Modifier.size(34.dp).semantics { contentDescription = label }, enabled = enabled) {
+    A13nIconButton(label, click, enabled) {
         ControlIcon(icon)
     }
 }

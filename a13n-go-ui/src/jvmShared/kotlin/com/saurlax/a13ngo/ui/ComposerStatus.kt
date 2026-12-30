@@ -1,5 +1,7 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -115,9 +117,8 @@ private fun Metric(
             icon()
             Text(value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false },
-            modifier = Modifier.width(338.dp).heightIn(max = 480.dp), shape = RoundedCornerShape(16.dp),
-            containerColor = MaterialTheme.colorScheme.surface) {
+        A13nDropdownMenu(expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.width(338.dp).heightIn(max = 480.dp)) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)

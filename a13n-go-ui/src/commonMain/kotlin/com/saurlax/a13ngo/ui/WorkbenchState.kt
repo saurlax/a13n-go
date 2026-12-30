@@ -24,7 +24,7 @@ internal class Draft(api: ChatUiApi, writing: () -> Boolean) {
     val hasContent get() = text.isNotBlank() || names.isNotEmpty()
 }
 
-internal enum class Panel { Search, Drafts, Archive, Inbox, Schedules, Memory, Mobile, Settings, NewChat, Setup, Project }
+internal enum class Panel { Search, Drafts, Archive, Inbox, Schedules, Mobile, Settings, NewChat, Setup, Project }
 
 internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineScope) {
     var appearance by mutableStateOf(NativeAppearance.System)
@@ -63,6 +63,7 @@ internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineSc
     val draft get() = drafts.getValue(selected?.id)
     private val back = mutableStateListOf<ChatThread?>()
     private val forward = mutableStateListOf<ChatThread?>()
+    val showingSection get() = panel == Panel.Inbox || panel == Panel.Schedules
     val canBack get() = back.isNotEmpty() && !writing
     val canForward get() = forward.isNotEmpty() && !writing
     private var catalogJob: Job? = null
@@ -145,6 +146,7 @@ internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineSc
     fun move(previous: Boolean) {
         val from = if (previous) back else forward
         if (writing || from.isEmpty()) return
+        panel = null
         (if (previous) forward else back).add(selected)
         show(from.removeAt(from.lastIndex))
     }

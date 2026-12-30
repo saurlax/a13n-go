@@ -1,5 +1,10 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nSelect
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nSwitch
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -63,24 +68,24 @@ internal fun NativeAccounts(api: WorkspaceApi) {
         if (actions.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         actions.issue?.let {
             ChatIssueText(it)
-            TextButton(onClick = { actions.version++ }) { Text(stringResource(Res.string.chat_reload)) }
+            A13nTextButton(onClick = { actions.version++ }) { Text(stringResource(Res.string.chat_reload)) }
         }
         if (keys?.isEmpty() == true && !actions.busy) Text(stringResource(Res.string.account_native_no_keys))
         keys.orEmpty().forEach { ref ->
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Text(ref, Modifier.padding(12.dp))
                 Row {
-                    TextButton(enabled = !actions.busy, onClick = { editing = ref }) { Text(stringResource(Res.string.key_replace)) }
-                    TextButton(enabled = !actions.busy, onClick = { deleting = ref }) { Text(stringResource(Res.string.account_native_delete)) }
+                    A13nTextButton(enabled = !actions.busy, onClick = { editing = ref }) { Text(stringResource(Res.string.key_replace)) }
+                    A13nTextButton(enabled = !actions.busy, onClick = { deleting = ref }) { Text(stringResource(Res.string.account_native_delete)) }
                 }
             }
         }
-        OutlinedButton(enabled = keys != null && !actions.busy, onClick = { editing = "" }) { Text(stringResource(Res.string.new_api_key)) }
+        A13nButton(outlined = true, enabled = keys != null && !actions.busy, onClick = { editing = "" }) { Text(stringResource(Res.string.new_api_key)) }
         HorizontalDivider()
         Text(stringResource(Res.string.account_native_subscriptions), style = MaterialTheme.typography.titleMedium)
         val provider = selected ?: providers.firstOrNull()
         if (provider != null) {
-            SetupSelect(stringResource(Res.string.native_setup_provider), providers, provider, true, { it.label }) { selected = it }
+            A13nSelect(stringResource(Res.string.native_setup_provider), providers, provider, true, { it.label }) { selected = it }
             key(provider.id) { ProviderAccount(api, provider) }
         }
     }
@@ -94,20 +99,20 @@ internal fun NativeAccounts(api: WorkspaceApi) {
             title = { Text(stringResource(if (original.isEmpty()) Res.string.new_api_key else Res.string.key_replace)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(ref, { ref = it }, enabled = original.isEmpty() && !actions.busy, singleLine = true,
+                    A13nTextField(ref, { ref = it }, Modifier.fillMaxWidth(), enabled = original.isEmpty() && !actions.busy, singleLine = true,
                         isError = ref.isNotEmpty() && !valid, label = { Text(stringResource(Res.string.account_native_key_reference)) })
                     Text(stringResource(when {
                         duplicate -> Res.string.account_key_duplicate
                         original.isEmpty() -> Res.string.key_format
                         else -> Res.string.key_replace_warning
                     }))
-                    OutlinedTextField(secret, { secret = it }, enabled = !actions.busy, singleLine = true,
+                    A13nTextField(secret, { secret = it }, Modifier.fillMaxWidth(), enabled = !actions.busy, singleLine = true,
                         label = { Text(stringResource(Res.string.account_native_key_secret)) },
                         visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                     actions.issue?.let { ChatIssueText(it) }
                 }
             }, confirmButton = {
-                TextButton(enabled = valid && !actions.busy && secret.isNotBlank(), onClick = {
+                A13nTextButton(enabled = valid && !actions.busy && secret.isNotBlank(), onClick = {
                     val reference = ref
                     scope.launch {
                         actions.run {
@@ -119,16 +124,16 @@ internal fun NativeAccounts(api: WorkspaceApi) {
                         }
                     }
                 }) { Text(stringResource(Res.string.account_native_save)) }
-            }, dismissButton = { TextButton(enabled = !actions.busy, onClick = { editing = null }) { Text(stringResource(Res.string.action_cancel)) } })
+            }, dismissButton = { A13nTextButton(enabled = !actions.busy, onClick = { editing = null }) { Text(stringResource(Res.string.action_cancel)) } })
     }
     deleting?.let { ref ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text(ref) },
             text = { Text(stringResource(Res.string.account_native_delete_warning)) },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { A13nTextButton(onClick = {
                 deleting = null
                 scope.launch { actions.run(true) { api.deleteAuthKey(ref) } }
             }) { Text(stringResource(Res.string.account_native_delete)) } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(Res.string.action_cancel)) } })
+            dismissButton = { A13nTextButton(onClick = { deleting = null }) { Text(stringResource(Res.string.action_cancel)) } })
     }
 }
 
@@ -176,14 +181,14 @@ internal fun ProviderAccount(api: WorkspaceApi, provider: AccountProvider, onRea
         if (actions.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         actions.issue?.let {
             ChatIssueText(it)
-            TextButton(onClick = { actions.version++ }) { Text(stringResource(Res.string.chat_reload)) }
+            A13nTextButton(onClick = { actions.version++ }) { Text(stringResource(Res.string.chat_reload)) }
         }
         Text(stringResource(if (ready) Res.string.account_native_ready else Res.string.account_native_needs_login))
         if (provider.methods.size > 1) {
             val browser = stringResource(Res.string.account_native_open_browser)
             val manual = stringResource(Res.string.account_native_callback)
             val device = stringResource(Res.string.account_device)
-            SetupSelect(stringResource(Res.string.account_native_login), provider.methods, method, !actions.busy,
+            A13nSelect(stringResource(Res.string.account_native_login), provider.methods, method, !actions.busy,
                 { when (it) { "device" -> device; "manual_callback" -> manual; else -> browser } }) { method = it }
         }
         rows.forEach { row ->
@@ -192,47 +197,47 @@ internal fun ProviderAccount(api: WorkspaceApi, provider: AccountProvider, onRea
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(row.name, Modifier.weight(1f))
-                        Switch(row.enabled, enabled = !actions.busy, onCheckedChange = { enabled ->
+                        A13nSwitch(row.enabled, enabled = !actions.busy, onCheckedChange = { enabled ->
                             scope.launch { actions.run(true) { api.request(account, JSONObject().put("enabled", enabled), "PATCH") } }
                         })
                     }
                     row.usage?.let { Text(stringResource(Res.string.account_native_usage, it)) }
                     if (row.usable) {
-                        TextButton(enabled = !actions.busy, onClick = {
+                        A13nTextButton(enabled = !actions.busy, onClick = {
                             scope.launch { actions.run(true) { api.request("$account/refresh", method = "POST") } }
                         }) { Text(stringResource(Res.string.account_native_refresh)) }
-                        TextButton(enabled = !actions.busy, onClick = { logout = row.id }) { Text(stringResource(Res.string.account_native_logout)) }
-                    } else TextButton(enabled = !actions.busy && method.isNotEmpty(), onClick = { start(row.id) }) {
+                        A13nTextButton(enabled = !actions.busy, onClick = { logout = row.id }) { Text(stringResource(Res.string.account_native_logout)) }
+                    } else A13nTextButton(enabled = !actions.busy && method.isNotEmpty(), onClick = { start(row.id) }) {
                         Text(stringResource(Res.string.account_native_login))
                     }
                 }
             }
         }
         sources.forEach { source ->
-            TextButton(enabled = !actions.busy && !source.selected, onClick = {
+            A13nTextButton(enabled = !actions.busy && !source.selected, onClick = {
                 scope.launch { actions.run(true) {
                     api.request("$path/selection", JSONObject().put("source", source.source).put("account_id", source.accountId), "PUT")
                 } }
             }) { Text(source.label + if (source.selected) " · " + stringResource(Res.string.account_native_selected) else "") }
         }
-        if (ready && !provider.managed) TextButton(enabled = !actions.busy, onClick = { logout = "" }) {
+        if (ready && !provider.managed) A13nTextButton(enabled = !actions.busy, onClick = { logout = "" }) {
             Text(stringResource(Res.string.account_native_logout))
         }
-        if (method.isNotEmpty()) OutlinedButton(enabled = !actions.busy, onClick = { start(null) }) {
+        if (method.isNotEmpty()) A13nButton(outlined = true, enabled = !actions.busy, onClick = { start(null) }) {
             Text(stringResource(if (provider.managed) Res.string.account_native_sign_in else Res.string.account_native_login))
         }
     }
     logout?.let { id ->
         AlertDialog(onDismissRequest = { logout = null }, title = { Text(stringResource(Res.string.account_native_logout)) },
             text = { Text(rows.firstOrNull { it.id == id }?.name ?: provider.label) },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { A13nTextButton(onClick = {
                 logout = null
                 scope.launch { actions.run(true) {
                     if (id.isEmpty()) api.response(path, null, "DELETE")
                     else api.response("/api/subscriptions/accounts/${encodePath(id)}/logout", null, "POST")
                 } }
             }) { Text(stringResource(Res.string.account_native_logout)) } },
-            dismissButton = { TextButton(onClick = { logout = null }) { Text(stringResource(Res.string.action_cancel)) } })
+            dismissButton = { A13nTextButton(onClick = { logout = null }) { Text(stringResource(Res.string.action_cancel)) } })
     }
     login?.let { initial -> LoginDialog(api, initial) { login = null; actions.version++ } }
 }
@@ -266,24 +271,24 @@ private fun LoginDialog(api: WorkspaceApi, initial: JSONObject, close: () -> Uni
                 val url = status.optString("verification_url").toHttpUrlOrNull()
                 if (waiting && url != null && url.isHttps && url.username.isEmpty() && url.password.isEmpty()) {
                     Text(url.host.orEmpty())
-                    OutlinedButton(onClick = {
+                    A13nButton(onClick = {
                         if (!browser(url.toString())) { actions.issue = ChatIssue(Res.string.chat_history_link_unavailable) }
-                    }) { Text(stringResource(Res.string.account_native_open_browser)) }
+                    }, outlined = true) { Text(stringResource(Res.string.account_native_open_browser)) }
                 }
                 if (waiting && status.optString("method") == "manual_callback") {
-                    OutlinedTextField(callback, { callback = it }, label = { Text(stringResource(Res.string.account_native_callback)) },
+                    A13nTextField(callback, { callback = it }, label = { Text(stringResource(Res.string.account_native_callback)) },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-                    TextButton(enabled = callback.isNotBlank() && !actions.busy, onClick = {
+                    A13nTextButton(enabled = callback.isNotBlank() && !actions.busy, onClick = {
                         scope.launch { actions.run { status = api.request("$path/callback", JSONObject().put("callback_url", callback)); callback = "" } }
                     }) { Text(stringResource(Res.string.account_native_submit)) }
                 }
                 actions.issue?.let {
                     ChatIssueText(it)
-                    TextButton(onClick = { actions.issue = null; actions.version++ }) { Text(stringResource(Res.string.retry)) }
+                    A13nTextButton(onClick = { actions.issue = null; actions.version++ }) { Text(stringResource(Res.string.retry)) }
                 }
             }
-        }, confirmButton = { TextButton(enabled = !actions.busy, onClick = close) { Text(stringResource(Res.string.inbox_close)) } },
-        dismissButton = { if (waiting) TextButton(enabled = !actions.busy, onClick = {
+        }, confirmButton = { A13nTextButton(enabled = !actions.busy, onClick = close) { Text(stringResource(Res.string.inbox_close)) } },
+        dismissButton = { if (waiting) A13nTextButton(enabled = !actions.busy, onClick = {
             scope.launch { actions.run { api.request(path, method = "DELETE"); close() } }
         }) { Text(stringResource(Res.string.account_native_cancel)) } })
 }

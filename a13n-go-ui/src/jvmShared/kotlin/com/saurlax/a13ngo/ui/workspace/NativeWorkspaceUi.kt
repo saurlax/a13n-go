@@ -1,7 +1,9 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nSelect
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.ScrollState
-import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.ChatControl
 import com.saurlax.a13ngo.ui.ControlIcon
 import com.saurlax.a13ngo.ui.WorkspaceThread
+import com.saurlax.a13ngo.ui.LocalDesktopUi
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -102,27 +104,39 @@ internal fun WorkspaceSettings(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             versionIssue?.let { ChatIssueText(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
-            SettingsHeading(Res.string.settings_appearance)
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.selectableGroup()) {
-                    NativeAppearance.entries.forEach { option ->
-                        Row(
-                            Modifier.fillMaxWidth().selectable(option == appearance, enabled = option != appearance, role = Role.RadioButton) {
-                                onAppearanceChange(option)
-                            }.padding(horizontal = 16.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = option == appearance, onClick = null)
-                            Text(stringResource(option.label), style = MaterialTheme.typography.bodyLarge)
-                        }
+            if (LocalDesktopUi.current) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    val names = NativeAppearance.entries.map { stringResource(it.label) }
+                    A13nSelect(stringResource(Res.string.settings_appearance), stringResource(appearance.label), names, true) {
+                        onAppearanceChange(NativeAppearance.entries[it])
                     }
                 }
-            }
+            } else AppearanceOptions(appearance, onAppearanceChange)
             sendPreference()
             SettingsHeading(Res.string.workspace_advanced)
             SettingsLink(Res.string.chat_open_web, openWeb)
-            if (LocalWorkspaceHost.current.leave != null) TextButton(onClick = leave) { Text(stringResource(Res.string.chat_leave)) }
+            if (LocalWorkspaceHost.current.leave != null) A13nTextButton(onClick = leave) { Text(stringResource(Res.string.chat_leave)) }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceOptions(appearance: NativeAppearance, onAppearanceChange: (NativeAppearance) -> Unit) {
+    SettingsHeading(Res.string.settings_appearance)
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.selectableGroup()) {
+            NativeAppearance.entries.forEach { option ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(option == appearance, enabled = option != appearance, role = Role.RadioButton) {
+                        onAppearanceChange(option)
+                    }.padding(horizontal = 16.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = option == appearance, onClick = null)
+                    Text(stringResource(option.label), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
         }
     }
 }

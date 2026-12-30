@@ -1,5 +1,8 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,13 +25,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -147,7 +147,7 @@ fun RemoteConnection(
         Spacer(Modifier.height(8.dp))
         Text(stringResource(Res.string.remote_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
-        OutlinedTextField(
+        A13nTextField(
             value = link,
             onValueChange = onLinkChange,
             modifier = Modifier.fillMaxWidth(),
@@ -156,7 +156,7 @@ fun RemoteConnection(
             supportingText = if (invalid) ({ Text(stringResource(Res.string.remote_invalid)) }) else null,
             isError = invalid,
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            mobileShape = RoundedCornerShape(16.dp),
             keyboardOptions = KeyboardOptions(
                 autoCorrectEnabled = false,
                 keyboardType = KeyboardType.Uri,
@@ -164,19 +164,19 @@ fun RemoteConnection(
             ),
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
+        A13nTextField(
             value = accessKey,
             onValueChange = onKeyChange,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(Res.string.remote_key)) },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            mobileShape = RoundedCornerShape(16.dp),
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { if (link.isNotBlank()) connect() }),
         )
         Spacer(Modifier.height(18.dp))
-        Button(
+        A13nButton(
             onClick = connect,
             enabled = link.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
@@ -224,7 +224,7 @@ fun WorkspaceStatus(
             }
             if (retry != null) {
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = retry) { Text(stringResource(Res.string.retry)) }
+                A13nButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
             }
         }
     }
@@ -282,7 +282,7 @@ fun ConfirmStopWorkspace(dismiss: () -> Unit, stop: () -> Unit) {
         onDismissRequest = dismiss,
         title = { Text(stringResource(Res.string.local_stop_title)) },
         text = { Text(stringResource(Res.string.local_stop_description)) },
-        confirmButton = { TextButton(stop) { Text(stringResource(Res.string.local_stop)) } },
-        dismissButton = { TextButton(dismiss) { Text(stringResource(Res.string.action_cancel)) } },
+        confirmButton = { A13nTextButton(stop) { Text(stringResource(Res.string.local_stop)) } },
+        dismissButton = { A13nTextButton(dismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }

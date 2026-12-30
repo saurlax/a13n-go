@@ -1,22 +1,28 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
+import com.saurlax.a13ngo.ui.components.A13nSize
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.Canvas
-import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import com.saurlax.a13ngo.ui.ChatControl
+import com.saurlax.a13ngo.ui.ControlIcon
+import com.saurlax.a13ngo.ui.HistoryMenuButton
+import com.saurlax.a13ngo.ui.LocalDesktopUi
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,21 +101,27 @@ internal fun HistoryDisplayMenu(
 ) {
     var showing by remember { mutableStateOf(false) }
     val displayLabel = stringResource(Res.string.chat_history_display)
-    Box(Modifier.fillMaxWidth().padding(end = 12.dp), contentAlignment = Alignment.CenterEnd) {
+    val desktop = LocalDesktopUi.current
+    val inset = if (desktop) Modifier.heightIn(min = A13nSize.Default.height).padding(end = 4.dp) else Modifier.padding(end = 12.dp)
+    Box(Modifier.fillMaxWidth().then(inset), contentAlignment = Alignment.CenterEnd) {
         Box {
-            TextButton(
+            if (desktop) HistoryMenuButton(displayLabel) { showing = true }
+            else A13nTextButton(
                 onClick = { showing = true },
-                modifier = Modifier.semantics { contentDescription = displayLabel },
+                modifier = Modifier.size(36.dp).semantics { contentDescription = displayLabel },
+                mobilePadding = PaddingValues(0.dp),
             ) {
-                Text(stringResource(grouping.label), style = MaterialTheme.typography.labelMedium)
-                HistoryCaret(expanded = true)
+                Text("•••", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
-            DropdownMenu(expanded = showing, onDismissRequest = { showing = false }) {
+            A13nDropdownMenu(expanded = showing, onDismissRequest = { showing = false }) {
                 HistoryMenuLabel(Res.string.chat_history_group_by)
                 HistoryGrouping.entries.forEach { mode ->
-                    DropdownMenuItem(
+                    A13nDropdownMenuItem(
                         text = { Text(stringResource(mode.option)) },
-                        leadingIcon = { RadioButton(selected = mode == grouping, onClick = null) },
+                        leadingIcon = {
+                            if (!desktop) RadioButton(selected = mode == grouping, onClick = null)
+                            else Box(Modifier.size(16.dp)) { if (mode == grouping) ControlIcon(ChatControl.Check) }
+                        },
                         modifier = Modifier.semantics { selected = mode == grouping },
                         onClick = {
                             groupBy(mode)
@@ -121,10 +133,13 @@ internal fun HistoryDisplayMenu(
                 HistoryMenuLabel(Res.string.chat_history_show)
                 HistoryField.entries.forEach { field ->
                     val enabled = field in metadata
-                    DropdownMenuItem(
+                    A13nDropdownMenuItem(
                         text = { Text(stringResource(field.label)) },
                         leadingIcon = { HistoryFieldIcon(field) },
-                        trailingIcon = { Checkbox(checked = enabled, onCheckedChange = null) },
+                        trailingIcon = {
+                            if (!desktop) Checkbox(checked = enabled, onCheckedChange = null)
+                            else if (enabled) ControlIcon(ChatControl.Check)
+                        },
                         modifier = Modifier.semantics { toggleableState = ToggleableState(enabled) },
                         onClick = { toggleField(field) },
                     )

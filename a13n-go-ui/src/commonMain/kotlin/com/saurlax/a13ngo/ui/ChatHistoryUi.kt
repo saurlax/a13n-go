@@ -1,5 +1,10 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nNavigationItem
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.resources.*
 import com.saurlax.a13ngo.ui.workspace.RefreshPanel
@@ -17,18 +23,9 @@ import org.jetbrains.compose.resources.stringResource
 internal val ChatThread.displayTitle @Composable get() = title?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.chat_new)
 
 @Composable
-internal fun NavRow(icon: ChatControl, text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().rowAction(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        ControlIcon(icon)
-        Text(text, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
 internal fun ChatSidebar(
     state: WorkbenchState, hide: () -> Unit, open: (ChatThread?) -> Unit, compact: Boolean, modifier: Modifier,
-    onHistoryNavigation: () -> Unit,
+    workspaceLabel: String, onHistoryNavigation: () -> Unit, openSection: (Panel) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val count = state.drafts.values.count { it.hasContent }
@@ -39,13 +36,15 @@ internal fun ChatSidebar(
             Spacer(Modifier.weight(1f))
             HistoryNavigation(state, onHistoryNavigation)
         }
-        Column(Modifier.fillMaxSize().padding(8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val alignHeaders = !integrated && !compact
+        Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, bottom = 8.dp, top = if (alignHeaders) 0.dp else 8.dp)) {
+            val brandRow = if (alignHeaders) Modifier.height(WorkspaceHeaderHeight) else Modifier
+            if (!integrated) Row(brandRow.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 WorkspaceMark()
                 Text("a13n Go", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
-                if (!integrated) PanelButton(stringResource(Res.string.nav_hide), hide)
+                PanelButton(stringResource(Res.string.nav_hide), hide)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(if (integrated) 5.dp else 8.dp))
             val history = historyItems(state, compact, open)
             RefreshPanel(
                 refreshing = state.loadingHistory && state.threads.isNotEmpty(),
@@ -54,20 +53,12 @@ internal fun ChatSidebar(
             ) {
                 LazyColumn(Modifier.fillMaxSize()) {
                     item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) {
-                                NavRow(ChatControl.New, stringResource(Res.string.chat_new), !state.writing && (compact || state.selected != null)) { open(null) }
-                            }
-                            ActionIcon(ChatControl.Settings, stringResource(Res.string.workspace_new_configured), !state.writing) {
-                                state.panel = Panel.NewChat
-                            }
-                        }
-                        NavRow(ChatControl.Search, stringResource(Res.string.nav_search), !state.writing) { state.panel = Panel.Search }
-                        NavRow(ChatControl.Inbox, stringResource(Res.string.nav_inbox), !state.writing) { state.panel = Panel.Inbox }
-                        NavRow(ChatControl.Calendar, stringResource(Res.string.nav_schedules)) { state.panel = Panel.Schedules }
-                        NavRow(ChatControl.Memory, stringResource(Res.string.workspace_memory)) { state.panel = Panel.Memory }
+                        A13nNavigationItem(ChatControl.Plus, stringResource(Res.string.nav_new), !state.writing) { open(null) }
+                        A13nNavigationItem(ChatControl.Search, stringResource(Res.string.nav_search), !state.writing) { state.panel = Panel.Search }
+                        A13nNavigationItem(ChatControl.Inbox, stringResource(Res.string.nav_inbox), !state.writing, active = state.panel == Panel.Inbox) { openSection(Panel.Inbox) }
+                        A13nNavigationItem(ChatControl.Calendar, stringResource(Res.string.nav_schedules), active = state.panel == Panel.Schedules) { openSection(Panel.Schedules) }
                         MobileShortcut(state)
-                        if (count > 0) NavRow(ChatControl.Draft, stringResource(Res.string.nav_drafts) + "  $count", !state.writing) { state.panel = Panel.Drafts }
+                        if (count > 0) A13nNavigationItem(ChatControl.Draft, stringResource(Res.string.nav_drafts) + "  $count", !state.writing) { state.panel = Panel.Drafts }
                         HistoryDisplay(state)
                     }
                     if (state.loadingHistory && state.threads.isEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -76,12 +67,36 @@ internal fun ChatSidebar(
                     }
                     history()
                     if (state.next != null) item {
-                        TextButton({ state.history(state.next) }, enabled = !state.loadingHistory) { Text(stringResource(Res.string.workspace_load_more)) }
+                        A13nTextButton({ state.history(state.next) }, enabled = !state.loadingHistory) { Text(stringResource(Res.string.workspace_load_more)) }
                     }
                 }
             }
-            NavRow(ChatControl.Archive, stringResource(Res.string.nav_archive), !state.writing) { state.panel = Panel.Archive }
-            NavRow(ChatControl.Settings, stringResource(Res.string.nav_settings)) { state.panel = Panel.Settings }
+            WorkspaceMenu(state, workspaceLabel)
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceMenu(state: WorkbenchState, label: String) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.fillMaxWidth().rowAction { expanded = true }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            WorkspaceMark()
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ControlIcon(ChatControl.Down, size = 16.dp)
+        }
+        A13nDropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.width(if (LocalDesktopUi.current) 204.dp else 240.dp)) {
+            A13nDropdownMenuItem(text = { Text(stringResource(Res.string.nav_settings)) },
+                leadingIcon = { ControlIcon(ChatControl.Settings) }, onClick = {
+                    expanded = false
+                    state.panel = Panel.Settings
+                })
+            A13nDropdownMenuItem(text = { Text(stringResource(Res.string.nav_archive)) },
+                leadingIcon = { ControlIcon(ChatControl.Archive) }, enabled = !state.writing, onClick = {
+                    expanded = false
+                    state.panel = Panel.Archive
+                })
         }
     }
 }

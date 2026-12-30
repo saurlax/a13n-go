@@ -15,8 +15,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+
+internal actual val horizontalResizeIcon: PointerIcon = PointerIcon(android.view.PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW)
 
 @Composable
 internal fun WorkspaceBackHandler(enabled: Boolean = true, onBack: () -> Unit) = BackHandler(enabled, onBack)

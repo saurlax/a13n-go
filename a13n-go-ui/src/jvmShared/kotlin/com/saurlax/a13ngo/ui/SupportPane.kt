@@ -1,5 +1,8 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,7 +13,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.resources.*
 import com.saurlax.a13ngo.ui.workspace.*
@@ -26,7 +35,10 @@ private enum class View(val title: StringResource, val hint: StringResource, val
     Work(Res.string.side_work, Res.string.side_work_hint, ChatControl.Memory),
 }
 
+private val TabSpacing = 4.dp
+
 private class Tab {
+    var width = 0
     var view by mutableStateOf<View?>(null)
     val locations = mutableStateListOf<FilesLocation>()
 }
@@ -39,12 +51,46 @@ private class SupportTabs {
         current = Tab().also { tabs.add(it) }
     }
 
+    fun reorder(tab: Tab, offset: Float, spacing: Int): Float {
+        var remaining = offset
+        val step = if (offset > 0) 1 else -1
+        var index = tabs.indexOf(tab)
+        while (index + step in tabs.indices) {
+            val distance = tabs[index + step].width + spacing
+            if (remaining * step <= distance / 2f) break
+            tabs.add(index + step, tabs.removeAt(index))
+            index += step
+            remaining -= step * distance
+        }
+        return remaining
+    }
+
     fun remove(tab: Tab) {
         val index = tabs.indexOf(tab)
         tabs.remove(tab)
         if (tabs.isEmpty()) add()
         else if (tab == current) current = tabs[minOf(index, tabs.lastIndex)]
     }
+}
+
+@Composable
+private fun Modifier.dragTab(model: SupportTabs, tab: Tab): Modifier {
+    var offset by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    return onSizeChanged { tab.width = it.width }
+        .zIndex(if (dragging) 1f else 0f)
+        .pointerInput(tab, direction) {
+            val spacing = TabSpacing.roundToPx()
+            detectHorizontalDragGestures(
+                onDragStart = { dragging = true },
+                onDragCancel = { dragging = false; offset = 0f },
+                onDragEnd = { dragging = false; offset = 0f },
+            ) { _, delta ->
+                offset = direction * model.reorder(tab, direction * (offset + delta), spacing)
+            }
+        }
+        .graphicsLayer { translationX = offset }
 }
 
 private val LocalTabs = staticCompositionLocalOf<SupportTabs> { error("Missing workspace") }
@@ -67,12 +113,13 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
     WorkspaceBackHandler(overlay) { state.supportOpen = false }
     Surface(Modifier.fillMaxSize()) {
         Column {
-            WorkspaceHeader(leading = overlay) {
-                Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            WorkspaceHeader(leading = overlay, draggable = false) {
+                Row(Modifier.weight(1f).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(TabSpacing), verticalAlignment = Alignment.CenterVertically) {
                     for (tab in model.tabs) key(tab) {
                         val view = tab.view
+                        val drag = if (LocalDesktopUi.current) Modifier.dragTab(model, tab) else Modifier
                         Surface(
-                            modifier = Modifier.rowAction(enabled = active != tab) { model.current = tab },
+                            modifier = drag.rowAction(enabled = active != tab) { model.current = tab },
                             color = if (active == tab) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
                             shape = RoundedCornerShape(8.dp),
                         ) {
@@ -91,10 +138,9 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
                 ActionIcon(ChatControl.Plus, stringResource(Res.string.side_new), click = model::add)
                 ActionIcon(ChatControl.Support, stringResource(Res.string.support_close)) { state.supportOpen = false }
             }
-            HorizontalDivider()
             key(active) {
                 when (val view = active.view) {
-                    null -> PaneData(load = {
+                    null -> PaneData(centered = true, load = {
                         val features = api.request("/api/status").getJSONObject("features")
                         val browser = features.optBoolean("browser") && (selected == null ||
                             api.request("/api/threads/" + encodePath(selected.id)).getJSONObject("thread")
@@ -150,7 +196,7 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
                                 supportingContent = { Text(session.getString("cwd"), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                 trailingContent = { Text(session.getString("state")) },
                             )
-                            TextButton({ state.openWorkspace(session.getString("terminal_id")) }) {
+                            A13nTextButton({ state.openWorkspace(session.getString("terminal_id")) }) {
                                 Text(stringResource(Res.string.chat_open_web))
                             }
                         }
@@ -172,7 +218,7 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
                             supportingContent = { Text(browser.optString("url")) },
                             leadingContent = { ControlIcon(ChatControl.Browser) })
                         (browser.opt("error") as? String)?.let { Note(it) }
-                        TextButton({ state.openWorkspace() }) { Text(stringResource(Res.string.chat_open_web)) }
+                        A13nTextButton({ state.openWorkspace() }) { Text(stringResource(Res.string.chat_open_web)) }
                     }
                 }
             }
@@ -182,7 +228,7 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
 
 @Composable
 private fun <T : Any> PaneData(
-    title: StringResource? = null, running: Boolean = false,
+    title: StringResource? = null, running: Boolean = false, centered: Boolean = false,
     load: suspend () -> T, content: @Composable (T) -> Unit,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
@@ -192,10 +238,11 @@ private fun <T : Any> PaneData(
         issue = null
         chatRequest({ issue = it }) { body = load() }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 16.dp),
+        verticalArrangement = if (centered) Arrangement.Center else Arrangement.Top) {
         if (title != null || issue != null) Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title?.let { stringResource(it) }.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton({ attempt++ }) { Text(stringResource(Res.string.ext_refresh)) }
+            A13nTextButton({ attempt++ }) { Text(stringResource(Res.string.ext_refresh)) }
         }
         if (issue != null) ChatIssueText(issue!!, Modifier.padding(12.dp))
         else body?.let { content(it) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())

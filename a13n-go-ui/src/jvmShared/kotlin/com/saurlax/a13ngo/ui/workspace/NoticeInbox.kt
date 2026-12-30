@@ -1,7 +1,10 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.ChatControl
+import com.saurlax.a13ngo.ui.ControlIcon
 import com.saurlax.a13ngo.ui.WorkspaceThread
-import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -122,7 +125,7 @@ private class NoticeList(private val api: WorkspaceApi, private val done: Boolea
 }
 
 @Composable
-internal fun NativeInbox(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit) {
+internal fun NativeInbox(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit, showTitle: Boolean = false) {
     var done by remember(api) { mutableStateOf(false) }
     val state = remember(api, done) { NoticeList(api, done) }
     val scope = rememberCoroutineScope()
@@ -130,18 +133,22 @@ internal fun NativeInbox(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit)
     var bulk by remember(state) { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(state) { state.load() }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!done, { done = false }, enabled = !state.busy, label = {
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (showTitle) Text(stringResource(Res.string.nav_inbox), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer)
+            FilterChip(!done, { done = false }, enabled = !state.busy, colors = chipColors, label = {
                 Text(if (state.unread > 0) stringResource(Res.string.notice_count, state.unread) else stringResource(Res.string.inbox_open))
             })
-            FilterChip(done, { done = true }, enabled = !state.busy, label = { Text(stringResource(Res.string.inbox_done)) })
+            FilterChip(done, { done = true }, enabled = !state.busy, colors = chipColors, label = { Text(stringResource(Res.string.inbox_done)) })
         }
         if (!done && state.rows.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                TextButton({ bulk = false }, Modifier.weight(1f), enabled = !state.busy && state.unread > 0) {
+                A13nTextButton({ bulk = false }, Modifier.weight(1f), enabled = !state.busy && state.unread > 0) {
                     Text(stringResource(Res.string.notice_read_all))
                 }
-                TextButton({ bulk = true }, Modifier.weight(1f), enabled = !state.busy) { Text(stringResource(Res.string.notice_done_all)) }
+                A13nTextButton({ bulk = true }, Modifier.weight(1f), enabled = !state.busy) { Text(stringResource(Res.string.notice_done_all)) }
             }
         }
         if (state.busy && !state.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -151,7 +158,7 @@ internal fun NativeInbox(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit)
                     if (state.partial) Text(stringResource(Res.string.notice_partial))
                     ChatIssueText(error)
                 }
-                TextButton({ scope.launch { state.load() } }, enabled = !state.busy) { Text(stringResource(Res.string.notice_reload)) }
+                A13nTextButton({ scope.launch { state.load() } }, enabled = !state.busy) { Text(stringResource(Res.string.notice_reload)) }
             }
         }
         key(state) {
@@ -168,10 +175,10 @@ internal fun NativeInbox(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit)
                                 Text(item.title, Modifier.padding(vertical = 4.dp), fontWeight = if (item.unread) FontWeight.Bold else FontWeight.Medium)
                                 Text(item.message, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    if (!done) TextButton({ scope.launch { state.update(item, move = false) } }, enabled = !state.busy, modifier = Modifier.weight(1f)) {
+                                    if (!done) A13nTextButton({ scope.launch { state.update(item, move = false) } }, enabled = !state.busy, modifier = Modifier.weight(1f)) {
                                         Text(stringResource(if (item.unread) Res.string.notice_read else Res.string.notice_unread))
                                     }
-                                    TextButton({ scope.launch { state.update(item, move = true) } }, enabled = !state.busy) {
+                                    A13nTextButton({ scope.launch { state.update(item, move = true) } }, enabled = !state.busy) {
                                         Text(stringResource(if (done) Res.string.inbox_reopen else Res.string.inbox_mark_done))
                                     }
                                 }
@@ -179,10 +186,13 @@ internal fun NativeInbox(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit)
                         }
                     }
                     item {
-                        if (state.cursor != null) TextButton({ scope.launch { state.load(more = true) } }, enabled = !state.busy) {
+                        if (state.cursor != null) A13nTextButton({ scope.launch { state.load(more = true) } }, enabled = !state.busy) {
                             Text(stringResource(Res.string.workspace_load_more))
                         } else if (state.rows.isEmpty() && !state.busy && state.issue == null) {
-                            Text(stringResource(if (done) Res.string.inbox_done_empty else Res.string.inbox_empty), Modifier.padding(12.dp))
+                            Column(Modifier.fillMaxWidth().padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                ControlIcon(ChatControl.Inbox, MaterialTheme.colorScheme.onSurfaceVariant, 24.dp)
+                                Text(stringResource(if (done) Res.string.inbox_done_empty else Res.string.inbox_empty), Modifier.padding(12.dp))
+                            }
                         }
                     }
                 }
@@ -201,13 +211,13 @@ internal fun NativeInbox(api: WorkspaceApi, onThread: (WorkspaceThread) -> Unit)
                     state.issue?.let { ChatIssueText(it) }
                 }
             }
-        }, dismissButton = { TextButton({ opened = null }) { Text(stringResource(Res.string.inbox_close)) } },
-            confirmButton = { TextButton({ opened = null; onThread(item.thread) }, enabled = !state.busy) { Text(stringResource(Res.string.inbox_open_thread)) } })
+        }, dismissButton = { A13nTextButton({ opened = null }) { Text(stringResource(Res.string.inbox_close)) } },
+            confirmButton = { A13nTextButton({ opened = null; onThread(item.thread) }, enabled = !state.busy) { Text(stringResource(Res.string.inbox_open_thread)) } })
     }
     bulk?.let { finish ->
         val action = stringResource(if (finish) Res.string.notice_done_all else Res.string.notice_read_all)
         AlertDialog(onDismissRequest = { bulk = null }, title = { Text(action) }, text = { Text(stringResource(Res.string.notice_bulk_scope)) },
-            dismissButton = { TextButton({ bulk = null }) { Text(stringResource(Res.string.inbox_close)) } },
-            confirmButton = { TextButton({ bulk = null; scope.launch { state.markAll(finish) } }) { Text(action) } })
+            dismissButton = { A13nTextButton({ bulk = null }) { Text(stringResource(Res.string.inbox_close)) } },
+            confirmButton = { A13nTextButton({ bulk = null; scope.launch { state.markAll(finish) } }) { Text(action) } })
     }
 }

@@ -1,5 +1,6 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.A13nTextButton
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,10 +31,10 @@ internal fun Note(text: String) {
 }
 
 @Composable
-internal fun FilterField(value: String, update: (String) -> Unit, hint: String, enter: () -> Unit = {}) {
+internal fun FilterField(value: String, update: (String) -> Unit, hint: String, close: (() -> Unit)? = null, enter: () -> Unit = {}) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (close == null) 12.dp else 6.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ControlIcon(ChatControl.Search)
         BasicTextField(value, update, Modifier.weight(1f).focusRequester(focus)
@@ -49,12 +50,13 @@ internal fun FilterField(value: String, update: (String) -> Unit, hint: String, 
                     field()
                 }
             })
+        if (close != null) ActionIcon(ChatControl.Close, stringResource(Res.string.sch_close), click = close)
     }
     HorizontalDivider()
 }
 
 @Composable
-internal fun SearchPage(state: WorkbenchState, archived: Boolean, open: (ChatThread?) -> Unit) {
+internal fun SearchPage(state: WorkbenchState, archived: Boolean, open: (ChatThread?) -> Unit, close: (() -> Unit)? = null) {
     var query by remember { mutableStateOf("") }
     var cursor by remember(query) { mutableStateOf<String?>(null) }
     var results by remember(query) { mutableStateOf(ChatPage<ChatThread>(emptyList(), null)) }
@@ -71,15 +73,15 @@ internal fun SearchPage(state: WorkbenchState, archived: Boolean, open: (ChatThr
         catch (e: Exception) { issue = e.message ?: "Search failed" }
         finally { loading = false }
     }
-    FilterField(query, { query = it.take(512) }, stringResource(Res.string.search_hint)) { results.items.firstOrNull()?.let(open) }
+    FilterField(query, { query = it.take(512) }, stringResource(Res.string.search_hint), close) { results.items.firstOrNull()?.let(open) }
     if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (issue != null) Note(issue!!)
-    else if (!loading && results.items.isEmpty()) Note(if (archived && query.isBlank()) stringResource(Res.string.archive_empty) else stringResource(Res.string.search_empty))
+    else if (!loading && results.items.isEmpty() && (archived || query.isNotBlank())) Note(if (archived && query.isBlank()) stringResource(Res.string.archive_empty) else stringResource(Res.string.search_empty))
     LazyColumn(Modifier.heightIn(max = 420.dp)) {
         items(results.items, key = { it.id }) { thread ->
             SearchResult(state, thread) { open(thread) }
         }
-        results.next?.let { next -> item { TextButton({ cursor = next }, enabled = !loading) { Text(stringResource(Res.string.workspace_load_more)) } } }
+        results.next?.let { next -> item { A13nTextButton({ cursor = next }, enabled = !loading) { Text(stringResource(Res.string.workspace_load_more)) } } }
     }
 }
 

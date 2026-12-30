@@ -1,5 +1,8 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,13 +52,13 @@ internal fun NativeMemory(api: WorkspaceApi) {
         LaunchedEffect(files) { files.load() }
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton({ choosing = true }, Modifier.weight(1f)) {
+                A13nButton({ choosing = true }, Modifier.weight(1f), outlined = true) {
                     Text(project?.label ?: global, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                TextButton({ scope.launch { files.refresh() } }, enabled = !files.busy) { Text(stringResource(Res.string.share_refresh)) }
+                A13nTextButton({ scope.launch { files.refresh() } }, enabled = !files.busy) { Text(stringResource(Res.string.share_refresh)) }
             }
-            OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text(stringResource(Res.string.memory_search)) })
+            A13nTextField(search, { search = it }, Modifier.fillMaxWidth().padding(top = 6.dp),
+                hint = stringResource(Res.string.memory_search))
             Text(stringResource(Res.string.memory_read_only), Modifier.padding(vertical = 12.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             when {
@@ -84,7 +87,7 @@ internal fun NativeMemory(api: WorkspaceApi) {
         project = it
         choosing = false
     }, api = api) {
-        TextButton({ project = null; choosing = false }) { Text(global) }
+        A13nTextButton({ project = null; choosing = false }) { Text(global) }
     }
 }
 
@@ -110,7 +113,7 @@ private fun MemoryReader(api: WorkspaceApi, projectQuery: String, path: String, 
             } else if (body.isEmpty()) {
                 Text(stringResource(Res.string.memory_blank))
             } else {
-                OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                A13nTextField(search, { search = it }, Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     label = { Text(stringResource(Res.string.memory_find)) }, singleLine = true)
                 val highlight = MaterialTheme.colorScheme.tertiaryContainer
                 val foreground = MaterialTheme.colorScheme.onTertiaryContainer
@@ -131,5 +134,5 @@ private fun MemoryReader(api: WorkspaceApi, projectQuery: String, path: String, 
                 SelectionContainer { Text(content, Modifier.verticalScroll(rememberScrollState())) }
             }
         }
-    }, confirmButton = { TextButton(onClick = close) { Text(stringResource(Res.string.inbox_close)) } })
+    }, confirmButton = { A13nTextButton(onClick = close) { Text(stringResource(Res.string.inbox_close)) } })
 }

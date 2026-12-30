@@ -1,7 +1,12 @@
 package com.saurlax.a13ngo.ui.workspace
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nButton
+import com.saurlax.a13ngo.ui.components.A13nSwitch
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTextField
+import com.saurlax.a13ngo.ui.components.switchAction
 import com.saurlax.a13ngo.ui.WorkspaceThread
-import com.saurlax.a13ngo.ui.rowAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,18 +24,14 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,14 +85,14 @@ private fun Resources(selectors: JSONObject, config: JSONObject, patch: JSONObje
                 AlertDialog(onDismissRequest = { editing = false }, title = { Text(stringResource(Res.string.thopt_roots)) }, text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Caption(stringResource(Res.string.thopt_roots_hint))
-                        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 8,
+                        A13nTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 8,
                             isError = entries.size > 64 || entries.size != entries.distinct().size)
                     }
                 }, confirmButton = {
-                    TextButton(enabled = entries.size <= 64 && entries.size == entries.distinct().size, onClick = {
+                    A13nTextButton(enabled = entries.size <= 64 && entries.size == entries.distinct().size, onClick = {
                         change("local_roots", JSONArray(entries)); editing = false
                     }) { Text(stringResource(Res.string.chat_save)) }
-                }, dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(Res.string.action_cancel)) } })
+                }, dismissButton = { A13nTextButton(onClick = { editing = false }) { Text(stringResource(Res.string.action_cancel)) } })
             }
             directories.forEach {
                 Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)) {
@@ -121,10 +122,10 @@ private fun Resources(selectors: JSONObject, config: JSONObject, patch: JSONObje
                                 }
                             }
                         }, confirmButton = {
-                            TextButton(onClick = { change(field, JSONArray(ids)); expanded = false }) { Text(stringResource(Res.string.chat_save)) }
+                            A13nTextButton(onClick = { change(field, JSONArray(ids)); expanded = false }) { Text(stringResource(Res.string.chat_save)) }
                         }, dismissButton = {
-                            if (creating) TextButton(onClick = { change(field, null); expanded = false }) { Text(stringResource(Res.string.thopt_default)) }
-                            else TextButton(onClick = { expanded = false }) { Text(stringResource(Res.string.action_cancel)) }
+                            if (creating) A13nTextButton(onClick = { change(field, null); expanded = false }) { Text(stringResource(Res.string.thopt_default)) }
+                            else A13nTextButton(onClick = { expanded = false }) { Text(stringResource(Res.string.action_cancel)) }
                         })
                     }
                 }
@@ -149,7 +150,7 @@ private fun RemoteData(api: WorkspaceApi, path: String, body: JSONObject? = null
 @Composable
 private fun Skills(api: WorkspaceApi, path: String, body: JSONObject?) {
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text(stringResource(Res.string.thopt_skills)) }
+    A13nTextButton(onClick = { open = true }) { Text(stringResource(Res.string.thopt_skills)) }
     if (!open) return
     AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(Res.string.thopt_skills)) }, text = {
         RemoteData(api, path, body) { response ->
@@ -169,7 +170,7 @@ private fun Skills(api: WorkspaceApi, path: String, body: JSONObject?) {
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(Res.string.inbox_close)) } })
+    }, confirmButton = { A13nTextButton(onClick = { open = false }) { Text(stringResource(Res.string.inbox_close)) } })
 }
 
 @Composable
@@ -191,8 +192,8 @@ private fun Workers(api: WorkspaceApi, id: String, enabled: Boolean, open: (Work
             }
         }
         Row {
-            if (cursor != null) TextButton(onClick = { cursor = null }) { Text(stringResource(Res.string.thopt_first)) }
-            page.value("next_cursor")?.let { next -> TextButton(onClick = { cursor = next }) { Text(stringResource(Res.string.thopt_next)) } }
+            if (cursor != null) A13nTextButton(onClick = { cursor = null }) { Text(stringResource(Res.string.thopt_first)) }
+            page.value("next_cursor")?.let { next -> A13nTextButton(onClick = { cursor = next }) { Text(stringResource(Res.string.thopt_next)) } }
         }
     }
 }
@@ -248,16 +249,16 @@ private fun Section(label: StringResource) {
 private fun RetryIssue(issue: ChatIssue, retry: () -> Unit) {
     Column {
         ChatIssueText(issue)
-        TextButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
+        A13nTextButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
     }
 }
 
 @Composable
 private fun Toggle(label: StringResource, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Switch, onValueChange = change).padding(horizontal = 8.dp),
+    Row(Modifier.fillMaxWidth().switchAction(checked, enabled, change).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(label), Modifier.weight(1f))
-        Switch(checked, onCheckedChange = null, enabled = enabled)
+        A13nSwitch(checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -302,12 +303,12 @@ private fun Picker(label: StringResource, options: List<Option>, selected: Any?,
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(Res.string.inbox_close)) } })
+    }, confirmButton = { A13nTextButton(onClick = { open = false }) { Text(stringResource(Res.string.inbox_close)) } })
 }
 
 @Composable
 private fun Search(query: String, change: (String) -> Unit) {
-    OutlinedTextField(query, change, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(Res.string.thopt_search)) })
+    A13nTextField(query, change, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(Res.string.thopt_search)) })
 }
 
 @Composable
@@ -507,7 +508,7 @@ private fun OptionsForm(api: WorkspaceApi, catalog: Catalog, owner: WorkspaceThr
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (creating) {
                 owner?.let { Caption(stringResource(Res.string.thopt_owner, it.title ?: it.id)) }
-                OutlinedTextField(title, { if (it.length <= 200) title = it }, Modifier.fillMaxWidth(),
+                A13nTextField(title, { if (it.length <= 200) title = it }, Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.thopt_title)) }, singleLine = true)
             } else if (summary != null) {
                 Text(summary.thread().let { it.title ?: it.id }, style = MaterialTheme.typography.titleMedium, maxLines = 3,
@@ -538,7 +539,7 @@ private fun OptionsForm(api: WorkspaceApi, catalog: Catalog, owner: WorkspaceThr
                     Section(Res.string.thopt_project)
                     for ((endpoint, label) in listOf("project-defaults" to Res.string.thopt_apply, "project-environments" to Res.string.thopt_apply_env)) {
                         val version = existing.optLong("version")
-                        TextButton(enabled = actions, onClick = {
+                        A13nTextButton(enabled = actions, onClick = {
                             runAction {
                                 val response = api.request("$path/$endpoint")
                                 if (response.getLong("expected_version") != version) {
@@ -574,7 +575,7 @@ private fun OptionsForm(api: WorkspaceApi, catalog: Catalog, owner: WorkspaceThr
                         Caption(stringResource(Res.string.thopt_goal, goal.optString("status"), goal.optInt("iteration"), goal.optInt("max_iterations")))
                         if (inactive && continuation != null && goal.value("status") == "waiting") {
                             val cancel = stringResource(Res.string.thopt_cancel_text)
-                            TextButton(enabled = actions, onClick = {
+                            A13nTextButton(enabled = actions, onClick = {
                                 confirm = Confirmation(Res.string.thopt_cancel_goal, cancel) {
                                     write("$path/cancel-goal", JSONObject().put("expected_continuation_id", continuation))
                                 }
@@ -584,11 +585,11 @@ private fun OptionsForm(api: WorkspaceApi, catalog: Catalog, owner: WorkspaceThr
                     Workers(api, summary.getString("thread_id"), actions, onThread)
                 } else if (role == "worker") {
                     summary.value("coordinator_thread_id")?.let { id ->
-                        TextButton(enabled = actions, onClick = { onThread(WorkspaceThread(id, null)) }) { Text(stringResource(Res.string.thopt_open_owner)) }
+                        A13nTextButton(enabled = actions, onClick = { onThread(WorkspaceThread(id, null)) }) { Text(stringResource(Res.string.thopt_open_owner)) }
                     }
                 } else if (editable && projectAvailable && inactive && summary.isNull("schedule_id") && detail.optJSONArray("deferred_requests")?.length() == 0) {
                     val explanation = stringResource(Res.string.thopt_promote_text)
-                    TextButton(enabled = actions, onClick = {
+                    A13nTextButton(enabled = actions, onClick = {
                         confirm = Confirmation(Res.string.thopt_promote, explanation) { write("$path/coordinator", JSONObject()) }
                     }) { Text(stringResource(Res.string.thopt_promote)) }
                 }
@@ -596,7 +597,7 @@ private fun OptionsForm(api: WorkspaceApi, catalog: Catalog, owner: WorkspaceThr
                 Usage(api, path)
                 if (continuation != null && detail.optJSONArray("available_actions")?.strings()?.contains("clear_context") == true) {
                     val warning = stringResource(Res.string.thopt_clear_text)
-                    TextButton(enabled = actions, onClick = {
+                    A13nTextButton(enabled = actions, onClick = {
                         confirm = Confirmation(Res.string.thopt_clear, warning) {
                             write("$path/clear-context", JSONObject().put("expected_continuation_id", continuation))
                         }
@@ -607,13 +608,13 @@ private fun OptionsForm(api: WorkspaceApi, catalog: Catalog, owner: WorkspaceThr
         issue?.let { problem ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChatIssueText(problem, Modifier.weight(1f))
-                if (!creating) TextButton(onClick = reload, enabled = !saving) { Text(stringResource(Res.string.thopt_reload)) }
+                if (!creating) A13nTextButton(onClick = reload, enabled = !saving) { Text(stringResource(Res.string.thopt_reload)) }
             }
         }
         if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (creating || dirty) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (dirty) TextButton(enabled = !saving, onClick = { changes = emptyMap(); issue = null }) { Text(stringResource(Res.string.thopt_reset)) }
-            Button(modifier = Modifier.weight(1f), enabled = !saving && !requiresHost && (preview != null && previewIssue == null || existing != null) && (!creating || !coordinator || projectAvailable), onClick = {
+            if (dirty) A13nTextButton(enabled = !saving, onClick = { changes = emptyMap(); issue = null }) { Text(stringResource(Res.string.thopt_reset)) }
+            A13nButton(modifier = Modifier.weight(1f), enabled = !saving && !requiresHost && (preview != null && previewIssue == null || existing != null) && (!creating || !coordinator || projectAvailable), onClick = {
                 if (creating) {
                     val body = JSONObject().put("defaults", patch).put("coordinator", coordinator)
                     owner?.let { body.put("coordinator_thread_id", it.id) }
@@ -628,7 +629,7 @@ private fun OptionsForm(api: WorkspaceApi, catalog: Catalog, owner: WorkspaceThr
     confirm?.let { dialog ->
         AlertDialog(onDismissRequest = { confirm = null }, title = { Text(stringResource(dialog.title)) },
             text = { Text(dialog.text, Modifier.verticalScroll(rememberScrollState())) },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.action_cancel)) } },
-            confirmButton = { Button(enabled = !saving, onClick = { confirm = null; dialog.accept() }) { Text(stringResource(Res.string.action_ok)) } })
+            dismissButton = { A13nTextButton(onClick = { confirm = null }) { Text(stringResource(Res.string.action_cancel)) } },
+            confirmButton = { A13nButton(enabled = !saving, onClick = { confirm = null; dialog.accept() }) { Text(stringResource(Res.string.action_ok)) } })
     }
 }

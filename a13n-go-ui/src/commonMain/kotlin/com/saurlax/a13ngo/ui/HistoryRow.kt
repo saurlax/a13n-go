@@ -1,5 +1,10 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenu
+import com.saurlax.a13ngo.ui.components.A13nDropdownMenuItem
+import com.saurlax.a13ngo.ui.components.A13nIconButton
+import com.saurlax.a13ngo.ui.components.A13nSize
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -81,6 +86,17 @@ private fun HistoryGlyph(
 }
 
 @Composable
+internal fun HistoryMenuButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    A13nIconButton(label, onClick, enabled, size = A13nSize.Small) {
+        Canvas(Modifier.size(16.dp)) {
+            for (i in -1..1) drawCircle(color, 1.25.dp.toPx(), center + Offset(i * 5.dp.toPx(), 0f),
+                alpha = if (enabled) 1f else .38f)
+        }
+    }
+}
+
+@Composable
 internal fun HistoryActions(
     row: HistoryThread,
     enabled: Boolean,
@@ -92,29 +108,24 @@ internal fun HistoryActions(
     val label = stringResource(Res.string.chat_actions, row.thread.title ?: stringResource(Res.string.chat_new))
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(
-            onClick = { expanded = true },
-            enabled = enabled,
-            modifier = Modifier.size(36.dp).semantics { contentDescription = label },
-        ) {
+        if (LocalDesktopUi.current) HistoryMenuButton(label, enabled) { expanded = true }
+        else A13nIconButton(label, { expanded = true }, enabled, modifier = Modifier.size(36.dp)) {
             val color = LocalContentColor.current
             Canvas(Modifier.size(20.dp)) {
                 for (i in -1..1) drawCircle(color, 1.65.dp.toPx(), center + Offset(0f, i * 6.dp.toPx()))
             }
         }
-        DropdownMenu(
+        A13nDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 186.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
             offset = DpOffset(0.dp, 2.dp),
         ) {
             @Composable
             fun item(action: HistoryAction, enabled: Boolean = true) {
                 val destructive = action == HistoryAction.Delete
                 val filled = (action == HistoryAction.Pin && row.pinned) || (action == HistoryAction.Star && row.starred)
-                DropdownMenuItem(
+                A13nDropdownMenuItem(
                     text = {
                         Text(
                             stringResource(action.labelFor(row)),
@@ -122,7 +133,7 @@ internal fun HistoryActions(
                         )
                     },
                     leadingIcon = {
-                        HistoryGlyph(action, Modifier.size(19.dp), filled,
+                        HistoryGlyph(action, Modifier.size(if (LocalDesktopUi.current) 16.dp else 19.dp), filled,
                             if (destructive) MaterialTheme.colorScheme.error else LocalContentColor.current)
                     },
                     enabled = enabled,

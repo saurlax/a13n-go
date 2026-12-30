@@ -1,5 +1,10 @@
 package com.saurlax.a13ngo.ui
 
+import com.saurlax.a13ngo.ui.components.rowAction
+import com.saurlax.a13ngo.ui.components.A13nIconButton
+import com.saurlax.a13ngo.ui.components.A13nSize
+import com.saurlax.a13ngo.ui.components.A13nTextButton
+import com.saurlax.a13ngo.ui.components.A13nTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -9,10 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,7 +112,7 @@ fun ChatExpandable(
 
 @Composable
 fun ChatSourceLink(url: String, title: String, onOpen: (String) -> Unit = LocalUriHandler.current::openUri) {
-    TextButton(onClick = { onOpen(url) }) {
+    A13nTextButton(onClick = { onOpen(url) }) {
         Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -138,13 +141,13 @@ internal fun ChatComposer(
     val draft = state.draft
     val enabled = state.canSend
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
     var focused by remember { mutableStateOf(false) }
     val canSend = enabled && draft.hasContent && draft.attachments?.ready != false && !state.catalog.needsSetup
     val placeholder = stringResource(Res.string.composer_hint)
     Column(modifier.background(colors.surface, shape)
         .border(1.dp, if (focused) colors.onSurface.copy(alpha = .32f) else colors.outlineVariant, shape)
-        .padding(horizontal = 8.dp, vertical = 8.dp)) {
+        .padding(horizontal = 6.dp, vertical = if (keyboardSend) 4.dp else 8.dp)) {
         draft.attachments?.Previews()
         if (draft.files.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
             draft.files.forEach { file ->
@@ -158,7 +161,7 @@ internal fun ChatComposer(
         key(draft) {
             BasicTextField(
                 draft.text, { draft.text = it },
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (keyboardSend) 4.dp else 8.dp)
                     .semantics { contentDescription = placeholder }
                     .onFocusChanged { focused = it.isFocused }
                     .onPreviewKeyEvent {
@@ -179,19 +182,26 @@ internal fun ChatComposer(
                 },
             )
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val desktop = LocalDesktopUi.current
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (desktop) A13nTheme.toolbarSpacing else 0.dp)) {
             if (draft.attachments == null) ActionIcon(ChatControl.Plus, stringResource(Res.string.add_attachment), enabled && draft.files.size < 8, state::attach)
             else draft.attachments.Picker(enabled)
-            Box(Modifier.weight(1f)) {
+            if (state.selected == null) {
+                ActionIcon(ChatControl.Settings, stringResource(Res.string.workspace_new_configured), !state.writing) {
+                    state.panel = if (state.catalog.needsSetup) Panel.Setup else Panel.NewChat
+                }
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 ComposerSettings(state)
             }
             if (state.writing || state.readingFile) Note(if (state.readingFile) stringResource(Res.string.reading_file) else stringResource(Res.string.working_status))
             val stop = state.running
             val actionLabel = stringResource(if (stop) Res.string.chat_stop else Res.string.chat_send)
             val actionable = if (stop) state.stopReceipt != null && !state.cancelling else canSend
-            IconButton({ if (stop) state.stop() else state.send() }, Modifier.size(if (keyboardSend) 36.dp else 46.dp)
-                .semantics { contentDescription = actionLabel }, enabled = actionable) {
-                Box(Modifier.size(32.dp).background(if (actionable) colors.primary else colors.onSurface.copy(alpha = .12f),
+            A13nIconButton(actionLabel, { if (stop) state.stop() else state.send() }, enabled = actionable,
+                modifier = if (desktop) Modifier else Modifier.size(if (keyboardSend) 36.dp else 46.dp)) {
+                Box(Modifier.size(if (desktop) A13nSize.Compact.height else 32.dp).background(if (actionable) colors.primary else colors.onSurface.copy(alpha = .12f),
                     CircleShape), contentAlignment = Alignment.Center) {
                     ControlIcon(if (stop) ChatControl.Stop else ChatControl.Send,
                         if (actionable) colors.onPrimary else colors.onSurfaceVariant)
