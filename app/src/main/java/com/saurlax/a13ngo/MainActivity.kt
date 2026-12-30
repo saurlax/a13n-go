@@ -24,13 +24,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -46,10 +44,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.saurlax.a13ngo.LocalRuntime.Stage
 import com.saurlax.a13ngo.hui.HuiEndpoint
+import com.saurlax.a13ngo.ui.A13nGoTheme
+import com.saurlax.a13ngo.ui.ChatThread
+import com.saurlax.a13ngo.ui.ConfirmStopWorkspace
+import com.saurlax.a13ngo.ui.HuiWorkspace
+import com.saurlax.a13ngo.ui.RemoteConnection
+import com.saurlax.a13ngo.ui.WorkspaceChooser
+import com.saurlax.a13ngo.ui.WorkspaceHeaderTitle
+import com.saurlax.a13ngo.ui.WorkspaceStatus
+import com.saurlax.a13ngo.ui.WorkspaceUi
+import com.saurlax.a13ngo.ui.a13nGoColors
+import com.saurlax.a13ngo.ui.rememberChatSession
+import com.saurlax.a13ngo.ui.workspace.LocalWorkspaceHost
+import com.saurlax.a13ngo.ui.workspace.NativeAppearance
+import com.saurlax.a13ngo.ui.workspace.WorkspaceHost
 import java.io.IOException
 import java.net.URI
-import okhttp3.HttpUrl
 import java.util.concurrent.Executors
+import okhttp3.HttpUrl
 
 class MainActivity : ComponentActivity() {
     private sealed interface Screen {
@@ -65,7 +77,7 @@ class MainActivity : ComponentActivity() {
     private var runtime: LocalRuntime? = null
     private val plan by lazy { runtimePlan() }
     private var browser: WebView? = null
-    private var nativeChat = NativeChatState()
+    private var returnedThread by mutableStateOf<ChatThread?>(null)
     private val shares = IncomingShares()
     private var webAddress: Uri? by mutableStateOf(null)
     private var webIssue: Int? by mutableStateOf(null)
@@ -108,7 +120,7 @@ class MainActivity : ComponentActivity() {
         })
         modeGesture.setIsLongpressEnabled(false)
         setContent {
-            GoTheme {
+            A13nGoTheme {
                 val native = screen is Screen.Workspace && webAddress == null
                 val dark = native && when (appearance) {
                     NativeAppearance.System -> isSystemInDarkTheme()
@@ -125,7 +137,7 @@ class MainActivity : ComponentActivity() {
                 Column(
                     Modifier.fillMaxSize().background(
                         when {
-                            native -> nativeChatBackground(dark)
+                            native -> a13nGoColors(dark).background
                             webAddress != null -> Color.White
                             else -> MaterialTheme.colorScheme.background
                         },
@@ -137,7 +149,7 @@ class MainActivity : ComponentActivity() {
                             screen = Screen.Remote
                         }
                         Screen.Remote -> {
-                            GoHeader(R.string.remote_title, ::goBack)
+                            WorkspaceHeaderTitle(stringResource(R.string.remote_title), ::goBack)
                             RemoteConnection(
                                 link = remoteLink,
                                 accessKey = remoteKey,
@@ -151,82 +163,73 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         is Screen.Downloads -> {
-                            GoHeader(R.string.runtime_title, ::goBack)
+                            WorkspaceHeaderTitle(stringResource(R.string.runtime_title), ::goBack)
                             RuntimeSources(current.progress, current.running, pause = {
                                 stopLocal()
                                 startLocal()
                             }) { url -> startLocal(url, current.progress.copy(error = null)) }
                         }
                         is Screen.Starting -> Box(Modifier.fillMaxSize()) {
-                            WorkspaceStatus(current.stage.label, current.stage.progress / 100f)
-                            GoHeader(R.string.local_title, ::goBack)
+                            WorkspaceStatus(stringResource(current.stage.label), current.stage.progress / 100f, logo = { AnimatedGoLogo(it) })
+                            WorkspaceHeaderTitle(stringResource(R.string.local_title), ::goBack)
                         }
                         is Screen.StartupFailed -> {
-                            GoHeader(R.string.local_title, ::goBack)
-                            WorkspaceStatus(R.string.local_failed, details = current.details, retry = { startLocal() })
+                            WorkspaceHeaderTitle(stringResource(R.string.local_title), ::goBack)
+                            WorkspaceStatus(stringResource(R.string.local_failed), details = current.details, retry = { startLocal() })
                         }
                         is Screen.Workspace -> {
                             val api = remember(current.address) { ChatApi(current.address) }
                             val label = if (current.local) stringResource(R.string.chat_on_phone) else current.address.authority.orEmpty()
+                            val shared = remember(api) {
+                                HuiWorkspace(api.endpoint, { showWeb(current.address, it) }, attachments = { append, writing ->
+                                        AndroidAttachments(api, append, writing)
+                                    })
+                            }
+                            val session = rememberChatSession(shared, current.address.chatThread(), appearance)
                             var notice by remember(api) { mutableStateOf<ChatThread?>(null) }
                             SessionNotices(api) { notice = it }
-                            val target = notice
-                            if (target != null && !nativeChat.writing && !nativeChat.changingModel && !nativeChat.publishingSetup) {
-                                val open = {
-                                    webAddress = null
-                                    nativeChat.openNotice(target)
-                                    notice = null
-                                }
-                                if (nativeChat.selected?.id != target.id && nativeChat.hasDraft) {
-                                    AlertDialog(
-                                        onDismissRequest = { notice = null },
-                                        title = { Text(stringResource(R.string.workspace_discard_draft)) },
-                                        confirmButton = { TextButton(onClick = open) { Text(stringResource(R.string.inbox_open_thread)) } },
-                                        dismissButton = { TextButton(onClick = { notice = null }) { Text(stringResource(android.R.string.cancel)) } },
-                                    )
-                                } else LaunchedEffect(target) { open() }
-                            } else if (!nativeChat.publishingSetup) shares.Confirm(nativeChat, label) {
-                                // Reset stale reads without adopting a different thread from the browser.
-                                if (webAddress != null) {
-                                    nativeChat.returnFromWeb()
-                                    webAddress = null
+                            LaunchedEffect(notice, returnedThread, session.busy) {
+                                if (!session.busy) {
+                                    val target = notice ?: returnedThread
+                                    if (target != null) {
+                                        webAddress = null
+                                        session.open(target)
+                                        notice = null
+                                        returnedThread = null
+                                    }
                                 }
                             }
+                            if (!session.busy) shares.Confirm(session, label) {
+                                webAddress = null
+                                session.open(session.selected)
+                            }
                             val web = webAddress
-                            if (web == null) {
-                                NativeChat(
-                                    api, nativeChat, current.local,
-                                    workspaceLabel = label,
-                                    dark = dark,
-                                    appearance = appearance,
-                                    onAppearanceChange = { choice ->
+                            if (web != null) WorkspaceWeb(current, web)
+                            else {
+                                val host = WorkspaceHost(
+                                    notifications = { NativeNotifications(api) },
+                                    mobile = if (current.local) ({ openModels -> NativeMobilePage(api, openModels) }) else null,
+                                    leave = ::goBack,
+                                    saveRealtimeModel = if (current.local) ({ id ->
+                                        getSharedPreferences("live_mobile", MODE_PRIVATE).edit().putString("model_id", id).apply()
+                                    }) else null,
+                                    appearanceChanged = { choice ->
                                         appearance = choice
                                         preferences.edit().putString("native_appearance", choice.name).apply()
                                     },
-                                    openWeb = { path -> showWeb(current.address, path) },
-                                    leave = ::goBack,
                                 )
-                            } else {
-                                WorkspaceWeb(current, web)
+                                CompositionLocalProvider(LocalWorkspaceHost provides host) {
+                                    WorkspaceUi(session, label, Modifier.fillMaxSize(), keyboardSend = false)
+                                }
                             }
                         }
                     }
                 }
-                if (confirmStop) AlertDialog(
-                    onDismissRequest = { confirmStop = false },
-                    title = { Text(stringResource(R.string.local_stop_title)) },
-                    text = { Text(stringResource(R.string.local_stop_description)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            confirmStop = false
-                            stopLocal()
-                            screen = Screen.Home
-                        }) { Text(stringResource(R.string.local_stop)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { confirmStop = false }) { Text(stringResource(android.R.string.cancel)) }
-                    },
-                )
+                if (confirmStop) ConfirmStopWorkspace(dismiss = { confirmStop = false }) {
+                    confirmStop = false
+                    stopLocal()
+                    screen = Screen.Home
+                }
             }
         }
     }
@@ -272,8 +275,8 @@ class MainActivity : ComponentActivity() {
                 )
             }
             val issue = webIssue
-            if (issue != null) WorkspaceStatus(issue, retry = ::retryWorkspace)
-            else if (webLoading) WorkspaceStatus(R.string.opening, progress = null, busy = true)
+            if (issue != null) WorkspaceStatus(stringResource(issue), retry = ::retryWorkspace)
+            else if (webLoading) WorkspaceStatus(stringResource(R.string.opening), progress = null, busy = true, logo = { AnimatedGoLogo(it) })
             else if (webRefreshing) AnimatedGoLogo(Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(36.dp))
         }
     }
@@ -289,8 +292,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showNativeChat() {
-        browser?.url?.let { Uri.parse(it).chatThread() }?.let(nativeChat::select)
-        nativeChat.returnFromWeb()
+        returnedThread = browser?.url?.let { Uri.parse(it).chatThread() }
         webAddress = null
     }
 
@@ -394,8 +396,7 @@ class MainActivity : ComponentActivity() {
         webLoading = true
         webRefreshing = false
         webAddress = null
-        nativeChat.clearAttachments()
-        nativeChat = NativeChatState().apply { select(address.chatThread()) }
+        returnedThread = null
         screen = Screen.Workspace(address, local)
     }
 
@@ -481,7 +482,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        nativeChat.clearAttachments()
         stopLocal()
         super.onDestroy()
     }

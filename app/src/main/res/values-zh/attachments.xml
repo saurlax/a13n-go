@@ -1,22 +1,8 @@
 <resources>
-    <string name="att_add">添加附件或粘贴</string>
-    <string name="att_images">选择照片</string>
-    <string name="att_files">选择文件</string>
-    <string name="att_camera">拍照</string>
-    <string name="att_paste">从剪贴板粘贴</string>
     <string name="att_limits">最多 8 个文件，每个不超过 10 MiB，合计不超过 20 MiB。</string>
     <string name="att_read_failed">无法读取，请重新选择文件。</string>
     <string name="att_unavailable">此设备无法执行该操作。</string>
     <string name="att_clip_empty">剪贴板中没有可粘贴的文本或文件。</string>
     <string name="att_choose">请打开工作区，确认分享内容的添加位置。</string>
-    <string name="att_confirm">添加到此工作区？</string>
-    <string name="att_destination">对话：%1$s</string>
-    <string name="att_new">新对话</string>
-    <string name="att_files_count">文件数量：%1$d</string>
-    <string name="att_manual">分享内容只会添加到草稿。请检查后点按“发送”来上传并发送。</string>
-    <string name="att_add_draft">添加到草稿</string>
     <string name="att_file">附件</string>
-    <string name="att_uploaded">已上传</string>
-    <string name="att_preparing">正在准备…</string>
-    <string name="att_remove">移除 %1$s</string>
 </resources>
