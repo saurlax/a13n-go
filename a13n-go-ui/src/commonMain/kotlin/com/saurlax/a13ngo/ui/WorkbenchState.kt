@@ -69,6 +69,8 @@ internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineSc
     private var historyJob: Job? = null
     private var reader: Job? = null
     private var olderJob: Job? = null
+    private var tailCursor: String? = null
+    private var earlierPages = emptyList<ChatPage<ChatMessage>>()
     private val accepted = mutableMapOf<String, String>()
     private data class PendingMessage(val message: ChatMessage, val previousUserKey: String?)
     private val pending = mutableMapOf<String, PendingMessage>()
@@ -122,6 +124,12 @@ internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineSc
         }
     }
 
+    fun bindNewDraft(id: String) {
+        if (selected != null || id in drafts) return
+        drafts[id] = draft
+        drafts[null] = newDraft()
+    }
+
     fun navigate(thread: ChatThread?) {
         if (writing) return
         panel = null
@@ -148,6 +156,8 @@ internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineSc
         issue = null
         stopReceipt = null
         messages = emptyList()
+        tailCursor = null
+        earlierPages = emptyList()
         older = null
         loadingChat = false
         readFailed = false
@@ -172,16 +182,36 @@ internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineSc
                     val operation = receipt?.let { api.operation(it) }
                     val detail = api.detail(id)
                     val page = api.transcript(id)
+                    // HUI cursors belong to a specific continuation. Rebuild only the
+                    // previously opened pages when the server changes that history.
+                    val prefix = if (page.next == tailCursor) earlierPages else buildList {
+                        var cursor = page.next
+                        for (index in earlierPages.indices) {
+                            val previous = try {
+                                api.transcript(id, cursor ?: break)
+                            } catch (error: Exception) {
+                                ensureActive()
+                                report(error)
+                                break
+                            }
+                            add(previous)
+                            cursor = previous.next
+                        }
+                    }
                     ensureActive()
+                    tailCursor = page.next
+                    earlierPages = prefix
                     val active = operation?.active == true || detail.active
                     selected = detail.copy(active = active, awaitingInput = detail.awaitingInput || operation?.suspended == true)
                     stopReceipt = if (active) detail.receipt else null
                     val optimistic = pending[id]
                     val lastUserKey = page.items.lastOrNull { it.user }?.key
+                    val transcript = if (prefix.isEmpty()) page.items else
+                        (prefix.asReversed().flatMap { it.items } + page.items).distinctBy { it.key }
                     messages = if (active && optimistic != null && lastUserKey == optimistic.previousUserKey) {
-                        page.items + optimistic.message
-                    } else page.items
-                    older = page.next
+                        transcript + optimistic.message
+                    } else transcript
+                    older = if (prefix.isEmpty()) page.next else prefix.last().next
                     readFailed = false
                     loadingChat = false
                     acknowledge?.takeIf { it.completionVersion == page.completionVersion }?.let {
@@ -216,11 +246,13 @@ internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineSc
     fun loadOlder() {
         val cursor = older ?: return
         val id = selected?.id ?: return
-        if (loadingOlder || running) return
+        if (loadingChat || loadingOlder || running) return
         olderJob = scope.launch {
             loadingOlder = true
             try {
                 val page = api.transcript(id, cursor)
+                ensureActive()
+                earlierPages = earlierPages + page
                 messages = (page.items + messages).distinctBy { it.key }
                 older = page.next
             } catch (e: Exception) { report(e) }
@@ -253,8 +285,7 @@ internal class WorkbenchState(val api: ChatUiApi, private val scope: CoroutineSc
         scope.launch {
             try {
                 val thread = selected ?: api.create(defaults).also {
-                    drafts[it.id] = source
-                    drafts[null] = newDraft()
+                    bindNewDraft(it.id)
                     selected = it
                     back.add(null)
                     forward.clear()

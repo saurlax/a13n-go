@@ -473,7 +473,7 @@ class HuiClient(private val endpoint: HuiEndpoint) {
 
     private fun cursorParam(cursor: String?) = cursor?.let { "&cursor=" + encodePath(it) }.orEmpty()
 
-    internal fun encodePath(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20")
+    internal fun encodePath(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
 
     private fun isWebUrl(value: String): Boolean = runCatching {
         URI(value).let { it.scheme in setOf("http", "https") && !it.host.isNullOrBlank() }

@@ -132,7 +132,10 @@ internal actual fun WorkspacePanels(state: WorkbenchState, keyboardSend: Boolean
                             }
                             page != null -> key(page) {
                                 WorkspaceToolPage(api, page, ::back, { stack.add(ToolPage(it)) },
-                                    addModel = { setup = SetupMode.Model }, onThread = ::show)
+                                    addModel = { setup = SetupMode.Model }, onThread = { created ->
+                                        if (page.tool == WorkspaceTool.NewChat) state.bindNewDraft(created.id)
+                                        show(created)
+                                    })
                             }
                             simple -> Column(Modifier.padding(12.dp)) {
                                 Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
