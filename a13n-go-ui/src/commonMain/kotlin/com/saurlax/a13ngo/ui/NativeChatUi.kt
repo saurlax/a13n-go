@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saurlax.a13ngo.ui.resources.*
 import com.saurlax.a13ngo.ui.workspace.RefreshPanel
+import com.saurlax.a13ngo.ui.workspace.horizontalResizeIcon
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -142,7 +142,7 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
                     Box {
                         sidebar()
                         Box(Modifier.align(Alignment.CenterEnd).width(8.dp).fillMaxHeight()
-                            .pointerHoverIcon(PointerIcon.Hand)
+                            .pointerHoverIcon(horizontalResizeIcon)
                             .draggable(rememberDraggableState { delta ->
                                 width = (minOf(width, maximum) + with(density) { delta.toDp() }).coerceIn(220.dp, maximum)
                             }, Orientation.Horizontal))
@@ -188,7 +188,7 @@ private fun ChatScreen(state: WorkbenchState, workspaceLabel: String, modifier: 
                 if (split) {
                     Box(Modifier.width(rightWidth).fillMaxHeight()) {
                         SupportPane(state, false)
-                        Box(Modifier.width(8.dp).fillMaxHeight().pointerHoverIcon(PointerIcon.Hand)
+                        Box(Modifier.width(8.dp).fillMaxHeight().pointerHoverIcon(horizontalResizeIcon)
                             .draggable(rememberDraggableState { delta ->
                                 supportWidth = (rightWidth - with(density) { delta.toDp() }).coerceIn(330.dp, available - 440.dp)
                             }, Orientation.Horizontal)) {

@@ -2,12 +2,16 @@ package com.saurlax.a13ngo.ui.workspace
 
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.window.DialogProperties
+import java.awt.Cursor
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.IOException
 import java.net.URI
+
+internal actual val horizontalResizeIcon: PointerIcon = PointerIcon(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR))
 
 internal fun secureDialogProperties(defaultWidth: Boolean) = DialogProperties(usePlatformDefaultWidth = defaultWidth)
 
