@@ -2,6 +2,7 @@ package com.saurlax.a13ngo.hui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class HuiEndpointTest {
@@ -14,6 +15,14 @@ class HuiEndpointTest {
             endpoint,
             HuiEndpoint.fromLoginUrl(endpoint.browserUrl),
         )
+    }
+
+    @Test
+    fun loginLinkKeepsAuthenticationSeparateFromThreadRouting() {
+        val link = "https://hui.example.test:8443/threads/thread-1?view=chat#api_key=a%2Bb%20c"
+        assertEquals(HuiEndpoint("https://hui.example.test:8443", "a+b c"), HuiEndpoint.fromLoginUrl(link))
+        assertFailsWith<IllegalArgumentException> { HuiEndpoint("https://hui.example.test/threads/thread-1") }
+        assertFailsWith<IllegalArgumentException> { HuiEndpoint.fromLoginUrl("https://user@hui.example.test/threads/1") }
     }
 
     @Test
