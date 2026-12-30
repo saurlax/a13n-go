@@ -3,6 +3,7 @@ package com.saurlax.a13ngo
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.StringRes
+import com.saurlax.a13ngo.ui.workspace.MobilePhase
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,14 +16,6 @@ import okhttp3.WebSocketListener
 import org.json.JSONException
 import org.json.JSONObject
 import java.net.Proxy
-
-internal enum class MobilePhase(@param:StringRes val label: Int) {
-    Idle(R.string.live_start),
-    Connecting(R.string.live_connecting),
-    Permission(R.string.live_permission),
-    Live(R.string.live_active),
-    Closing(R.string.live_closing),
-}
 
 internal class NativeMobileSession(private val api: ChatApi) {
     var phase by mutableStateOf(MobilePhase.Idle)

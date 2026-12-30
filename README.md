@@ -14,7 +14,7 @@
   <a href="#getting-started">Get started</a> ·
   <a href="#live-mobile">Live Mobile</a> ·
   <a href="#harness-ui-on-android">Harness UI on Android</a> ·
-  <a href="#development">Build the APK</a>
+  <a href="#android-development">Build the APK</a>
 </p>
 
 | Choose a workspace | Pause Live Mobile | Review a session |
@@ -84,11 +84,11 @@ Web UI. Double-tap the title area in the top row to return to native chat.
 | Task | What you can do |
 | --- | --- |
 | Choose an agent and model | Configure providers, API keys and agents in **Settings**. Use the model picker in the chat composer to switch models. |
-| Start with a project | Use the chat menu → **New chat with settings** to choose an agent, project and environment. Open **Files and changes** to preview text and inspect Git diffs. Use Web UI for the terminal on a supported host. |
+| Start with a project | Use the sliders next to **New conversation** to choose an agent, project and environment. Open **Files and changes** to preview text and inspect Git diffs. Use Web UI for the terminal on a supported host. |
 | Send attachments | Pick images or files, take a photo or paste from the clipboard. Sharing from another Android app asks you to confirm the destination. Review the draft before tapping Send. |
 | Follow a run | Expand a tool call to inspect its input and output. Answer pending questions and review individual approvals in chat. |
 | Find a conversation | Search the sidebar or group conversations by project or status. Check which runs are in progress, need attention or have finished. |
-| Manage follow-ups | Open **Inbox** to read updates and mark items done. Use **Plans** to manage schedules and inspect previous runs. |
+| Manage follow-ups | Open **Inbox** to read updates and mark items done. Use **Schedules** to manage schedules and inspect previous runs. |
 | Check activity | In **Settings**, open **Usage** or turn on **Notifications** for the connected session. Notifications hide message content by default and stop when you leave the workspace or Android stops Go. |
 | Extend an agent | Give an agent reusable instructions with Skills or connect tools through MCP servers. See the [Harness UI tools guide](https://github.com/converge-ai-labs/agent-foundation/blob/main/docs/a13n-harness-ui/extensions-and-mcp.md) for setup. |
 
@@ -98,12 +98,14 @@ before saving: a form edit can reformat YAML and remove comments. Use the
 source editor to keep specific formatting. Choose **Open Web UI** under
 **Advanced** for browser-only features.
 
-Swipe right on a new conversation to open the sidebar. Pull down to refresh
-a conversation, a workspace list, settings or the current Web UI page.
+Android and desktop share the Compose screens in `a13n-go-ui`. At 760 dp or
+less, swipe right or tap the sidebar button to see your conversations.
+Wider windows show a resizable sidebar. Pull down to refresh a conversation,
+a workspace list, settings or the current Web UI page.
 
 ## Getting started
 
-[Build and install the APK](#development) on an **ARM64 device running Android 11 or later**.
+[Build and install the APK](#android-development) on an **ARM64 device running Android 11 or later**.
 Open **a13n Go** and choose where Harness runs.
 
 ### Run on this phone
@@ -151,7 +153,7 @@ Android may stop background processes.
 Workspace files and installed packages persist between launches. **Clearing
 app storage deletes them along with your local profile and conversations.**
 
-## Development
+## Android development
 
 On macOS, install [uv](https://docs.astral.sh/uv/), JDK 21, Android SDK Platform 37.0, Build Tools 36.0.0,
 Platform Tools, and NDK `28.2.13676358`. Set `JAVA_HOME` and `ANDROID_HOME`,
@@ -188,9 +190,22 @@ can run independently without sharing HUI state or ports. The runtime is
 created in the checkout's ignored `.runtime/desktop-venv` directory and is
 installed on demand with `uv`.
 
+From the repository root, run either command:
+
 ```sh
+# Start the desktop app on the development JVM
 ./gradlew :desktopApp:run
+
+# Build the desktop release app for the current OS
+./gradlew :desktopApp:createReleaseDistributable
 ```
+
+On macOS, development uses the JDK's window controls and Dock icon. The release
+build requires Xcode Command Line Tools and produces
+`desktopApp/build/compose/binaries/main-release/app/a13n Go.app` with the
+native AppKit launcher and app icon. Build with the macOS 26 SDK or newer
+for the macOS 26 window controls. The app is signed locally and still needs
+a Python environment for Harness UI.
 
 Use `A13N_GO_PROFILE=/path/to/profile` to select an explicit profile. Use
 `A13N_HUI_PYTHON=/path/to/python` to provide an existing Python environment;

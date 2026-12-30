@@ -6,17 +6,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Parcelable
 import android.widget.Toast
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import com.saurlax.a13ngo.ui.ConfirmSharedContent
 
 private data class SharedContent(val text: String, val files: List<Uri>)
 
@@ -27,7 +21,7 @@ private fun ClipData.fileItems(): List<Uri> = (0 until itemCount).mapNotNull { g
 
 internal fun Context.attachmentNotice(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
-internal fun NativeChatState.addFiles(context: Context, files: List<Uri>): Boolean {
+internal fun AndroidAttachments.addFiles(context: Context, files: List<Uri>): Boolean {
     if (writing) return false
     if (attachments.size + files.size > MAX_DRAFT_FILES) {
         context.attachmentNotice(R.string.att_limits)
@@ -41,14 +35,14 @@ internal fun NativeChatState.addFiles(context: Context, files: List<Uri>): Boole
     return true
 }
 
-internal fun NativeChatState.paste(context: Context, clip: ClipData?) {
+internal fun AndroidAttachments.paste(context: Context, clip: ClipData?) {
     // Never coerce URIs to text: that can implicitly open a provider.
     val files = clip?.fileItems().orEmpty()
     val text = clip?.textItems().orEmpty()
     if (files.isEmpty() && text.isBlank()) {
         context.attachmentNotice(R.string.att_clip_empty)
     } else if (addFiles(context, files) && text.isNotBlank()) {
-        draft = if (draft.isBlank()) text else "$draft\n$text"
+        append(text)
     }
 }
 
@@ -89,38 +83,19 @@ internal class IncomingShares {
     }
 
     @Composable
-    fun Confirm(state: NativeChatState, workspaceLabel: String, openChat: () -> Unit) {
+    fun Confirm(session: com.saurlax.a13ngo.ui.ChatSession, workspaceLabel: String, openChat: () -> Unit) {
         val content = pending ?: return
+        val state = session.attachments as AndroidAttachments
         val full = content.files.size + state.attachments.size > MAX_DRAFT_FILES
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text(stringResource(R.string.att_confirm)) },
-            text = {
-                Column {
-                    Text(workspaceLabel, style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.att_destination, state.selected?.title ?: state.selected?.id
-                        ?: stringResource(R.string.att_new)))
-                    if (content.text.isNotBlank()) Text(content.text, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (content.files.isNotEmpty()) Text(stringResource(R.string.att_files_count, content.files.size))
-                    Text(stringResource(R.string.att_manual))
-                    if (full) ChatIssueText(ChatIssue(R.string.att_limits))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !state.writing && !state.changingModel && !full,
-                    onClick = {
-                        if (content !== pending || state.writing || state.changingModel || full) return@TextButton
-                        pending = null
-                        openChat()
-                        state.appendShare(content.text, content.files.map { DraftAttachment(it) })
-                    },
-                ) { Text(stringResource(R.string.att_add_draft)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pending = null }) { Text(stringResource(android.R.string.cancel)) }
-            },
-        )
+        ConfirmSharedContent(
+            workspaceLabel, session.selected?.title ?: session.selected?.id, content.text, content.files.size,
+            full, dismiss = { pending = null },
+        ) {
+            if (content !== pending || session.busy || full) return@ConfirmSharedContent
+            pending = null
+            openChat()
+            state.append(content.text)
+            state.attachments.addAll(content.files.map { DraftAttachment(it) })
+        }
     }
 }

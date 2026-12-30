@@ -1,5 +1,0 @@
-<resources>
-    <string name="mcp_draft_missing">已选中，但服务器未返回此工具。</string>
-    <string name="mcp_local_help">请在系统浏览器中登录 %1$s，然后返回此处查看连接状态。</string>
-    <string name="mcp_local_consent">要打开系统浏览器为 %1$s 授权吗？开始登录会替换此服务器的现有授权。本机的一次性链接会在浏览器中设置临时回调 Cookie。工作区密钥仅保留在应用内。</string>
-</resources>

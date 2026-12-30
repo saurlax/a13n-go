@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createDirectories
@@ -19,9 +20,7 @@ import kotlin.io.path.writeText
 class DesktopRuntime(
     private val profile: Path = defaultProfile(),
 ) : AutoCloseable {
-    private val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "a13n-go-hui-output").apply { isDaemon = true }
-    }
+    private var executor: ExecutorService? = null
     private var process: Process? = null
 
     val profilePath: Path get() = profile
@@ -52,7 +51,10 @@ class DesktopRuntime(
             .start()
         process = child
         val output = StringBuilder()
-        executor.submit {
+        executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "a13n-go-hui-output").apply { isDaemon = true }
+        }
+        executor!!.submit {
             child.inputStream.bufferedReader(StandardCharsets.UTF_8).use(BufferedReader::readLines).forEach { line ->
                 synchronized(output) { output.append(line).append('\n') }
             }
@@ -64,17 +66,25 @@ class DesktopRuntime(
         } catch (failure: Throwable) {
             child.destroyForcibly()
             process = null
+            shutdownExecutor()
             throw IOException("HUI failed to start.\n${synchronized(output) { output.toString().takeLast(4000) }}", failure)
         }
         return endpoint
     }
 
     override fun close() {
-        val child = process ?: return
+        val child = process
         process = null
-        child.destroy()
-        if (!child.waitFor(5, TimeUnit.SECONDS)) child.destroyForcibly()
-        executor.shutdownNow()
+        if (child != null) {
+            child.destroy()
+            if (!child.waitFor(5, TimeUnit.SECONDS)) child.destroyForcibly()
+        }
+        shutdownExecutor()
+    }
+
+    private fun shutdownExecutor() {
+        executor?.shutdownNow()
+        executor = null
     }
 
     private fun awaitReady(child: Process, endpoint: HuiEndpoint) {

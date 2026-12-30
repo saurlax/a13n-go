@@ -1,0 +1,180 @@
+package com.saurlax.a13ngo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.saurlax.a13ngo.ui.resources.*
+import com.saurlax.a13ngo.ui.workspace.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+internal fun SettingsScreen(state: WorkbenchState, keyboardSend: Boolean, onThread: (WorkspaceThread) -> Unit) {
+    val host = LocalWorkspaceHost.current
+    val api = state.api.pages
+    val stack = remember { mutableStateListOf<ToolPage>() }
+    val page = stack.lastOrNull()
+    var preferences by remember { mutableStateOf(false) }
+    var setup by remember { mutableStateOf<SetupMode?>(null) }
+    val handlers = remember { mutableListOf<() -> Unit>() }
+    val navigationScroll = rememberScrollState()
+    val settingsScroll = rememberScrollState()
+    val focus = remember { FocusRequester() }
+    fun close() {
+        if (state.publishing) return
+        state.panel = null
+        state.refresh()
+    }
+    fun back() {
+        if (state.publishing) return
+        when {
+            setup != null -> setup = null
+            page != null -> stack.removeAt(stack.lastIndex)
+            preferences -> preferences = false
+            else -> close()
+        }
+    }
+    WorkspaceBackHandler(onBack = ::back)
+    LaunchedEffect(page, setup, preferences, state.appearance) {
+        if (keyboardSend) focus.requestFocus()
+    }
+    CompositionLocalProvider(LocalDesktopBack provides handlers) {
+        BoxWithConstraints(Modifier.fillMaxSize().onKeyEvent {
+            if (it.type != KeyEventType.KeyDown) false
+            else if (it.key == Key.Escape) {
+                handlers.lastOrNull()?.invoke() ?: back()
+                true
+            } else if (it.key == Key.Comma && (it.isCtrlPressed || it.isMetaPressed)) {
+                close()
+                true
+            } else false
+        }.focusRequester(focus).focusable()) {
+            val wide = maxWidth > 760.dp
+            val mode = setup
+            val showNavigation = wide || (page == null && !preferences && mode == null)
+            Row(Modifier.fillMaxSize()) {
+                if (showNavigation) {
+                    val colors = MaterialTheme.colorScheme
+                    Column((if (wide) Modifier.width(264.dp) else Modifier.fillMaxWidth())
+                        .fillMaxHeight().background(colors.surfaceVariant)) {
+                        WorkspaceHeader(leading = true) {
+                            ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back), !state.publishing, ::close)
+                            Text(stringResource(Res.string.nav_settings), Modifier.padding(start = 8.dp),
+                                style = MaterialTheme.typography.titleMedium)
+                        }
+                        Column(Modifier.verticalScroll(navigationScroll).padding(10.dp)) {
+                            SettingsNavigation(wide, stack.firstOrNull()?.tool, mode, !state.publishing,
+                                select = { tool ->
+                                    setup = null
+                                    stack.clear()
+                                    preferences = !wide && tool == null
+                                    if (tool != null) stack.add(ToolPage(tool))
+                                }, realtime = { setup = SetupMode.Realtime })
+                        }
+                    }
+                }
+                if (wide || !showNavigation) {
+                    Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        WorkspaceHeader(leading = !wide) {
+                            if (!wide || stack.size > 1 || mode != null) {
+                                ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back), !state.publishing, ::back)
+                            }
+                            val title = when (mode) {
+                                SetupMode.Realtime -> Res.string.live_model
+                                SetupMode.Model, SetupMode.Workspace -> Res.string.settings_models
+                                null -> page?.tool?.title ?: Res.string.settings_preferences
+                            }
+                            Text(stringResource(title), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium)
+                        }
+                        HorizontalDivider()
+                        Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
+                            when {
+                                mode != null -> NativeSetup(api, mode, onBusy = { state.publishing = it }) { id ->
+                                    if (mode == SetupMode.Realtime) host.saveRealtimeModel?.invoke(id)
+                                    state.publishing = false
+                                    setup = null
+                                    state.refresh()
+                                }
+                                page != null -> key(page) {
+                                    WorkspaceToolPage(api, page, ::back, { stack.add(ToolPage(it)) },
+                                        addModel = { setup = SetupMode.Model }, onThread = onThread, showHeader = false)
+                                }
+                                else -> WorkspaceSettings(api, state.api.endpointLabel, state.appearance,
+                                    { state.appearance = it; host.appearanceChanged?.invoke(it) }, settingsScroll,
+                                    sendPreference = {
+                                        if (keyboardSend) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text(stringResource(Res.string.enter_to_send), Modifier.weight(1f))
+                                            Switch(state.enterToSend, { state.enterToSend = it })
+                                        }
+                                    },
+                                    openWeb = { close(); state.openWorkspace() },
+                                    leave = { close(); host.leave?.invoke() })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavigation(
+    wide: Boolean, current: WorkspaceTool?, setup: SetupMode?, enabled: Boolean,
+    select: (WorkspaceTool?) -> Unit, realtime: () -> Unit,
+) {
+    @Composable
+    fun heading(label: StringResource) {
+        Text(stringResource(label), Modifier.padding(start = 12.dp, top = 18.dp, bottom = 6.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    }
+    @Composable
+    fun entry(tool: WorkspaceTool?, icon: ChatControl, addRealtime: Boolean = false) {
+        val active = wide && if (setup == SetupMode.Realtime) addRealtime else !addRealtime && current == tool
+        val colors = MaterialTheme.colorScheme
+        val label = if (addRealtime) Res.string.live_add else tool?.title ?: Res.string.settings_preferences
+        Row(Modifier.fillMaxWidth().semantics { selected = active }
+            .background(if (active) colors.primaryContainer else colors.surfaceVariant, RoundedCornerShape(8.dp))
+            .rowAction(enabled && (!active || setup == SetupMode.Model)) {
+                if (addRealtime) realtime() else select(tool)
+            }.heightIn(min = if (wide) 40.dp else 48.dp).padding(horizontal = 12.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            ControlIcon(icon)
+            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (!wide) ControlIcon(ChatControl.Right, colors.onSurfaceVariant)
+        }
+    }
+    entry(null, ChatControl.Settings)
+    heading(Res.string.workspace_connections)
+    entry(WorkspaceTool.Models, ChatControl.Model)
+    if (LocalWorkspaceHost.current.saveRealtimeModel != null) entry(null, ChatControl.Plus, true)
+    entry(WorkspaceTool.Accounts, ChatControl.Key)
+    entry(WorkspaceTool.Agents, ChatControl.Agent)
+    entry(WorkspaceTool.Defaults, ChatControl.Settings)
+    heading(Res.string.settings_workspace)
+    entry(WorkspaceTool.Projects, ChatControl.Folder)
+    entry(WorkspaceTool.Files, ChatControl.Draft)
+    entry(WorkspaceTool.Environments, ChatControl.Terminal)
+    entry(WorkspaceTool.Shares, ChatControl.Link)
+    heading(Res.string.workspace_extensions)
+    entry(WorkspaceTool.Skills, ChatControl.Fast)
+    entry(WorkspaceTool.Mcp, ChatControl.Plug)
+    entry(WorkspaceTool.Memory, ChatControl.Memory)
+    heading(Res.string.workspace_activity)
+    entry(WorkspaceTool.Usage, ChatControl.Usage)
+    if (LocalWorkspaceHost.current.notifications != null) entry(WorkspaceTool.Notifications, ChatControl.Inbox)
+}

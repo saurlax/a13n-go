@@ -15,20 +15,17 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.saurlax.a13ngo.ui.ChatThread
+import com.saurlax.a13ngo.ui.workspace.NotificationSettings
+import java.util.UUID
+import java.util.WeakHashMap
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
@@ -39,8 +36,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONException
 import org.json.JSONObject
-import java.util.UUID
-import java.util.WeakHashMap
 
 private const val NOTICE_CHANNEL = "workspace_session"
 
@@ -215,54 +210,36 @@ internal fun SessionNotices(api: ChatApi, onThread: (ChatThread) -> Unit) {
 
 @Composable
 internal fun NativeNotifications(api: ChatApi) {
+    val channelName = stringResource(R.string.notice_channel)
     val context = LocalContext.current
     val settings = remember(api) { preferences(api) }
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         settings.allowed = manager.allowed()
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.notice_session), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        NoticeToggle(R.string.notice_enable, settings.enabled) { enabled ->
+    NotificationSettings(
+        settings.enabled, settings.allowed, settings.connected, settings.preview,
+        NoticeType.entries.map { stringResource(it.label) to (it in settings.categories) },
+        enable = { enabled ->
             settings.enabled = enabled
             if (enabled) {
-                manager.createNotificationChannel(NotificationChannel(NOTICE_CHANNEL, context.getString(R.string.notice_channel), NotificationManager.IMPORTANCE_DEFAULT))
+                manager.createNotificationChannel(NotificationChannel(NOTICE_CHANNEL, channelName, NotificationManager.IMPORTANCE_DEFAULT))
                 settings.allowed = manager.allowed()
                 if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
-        }
-        if (settings.enabled) {
-            if (!settings.allowed) {
-                Text(stringResource(R.string.notice_blocked), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = {
-                    val channelBlocked = manager.areNotificationsEnabled()
-                    val action = if (channelBlocked) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS
-                    context.startActivity(Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, NOTICE_CHANNEL))
-                }) { Text(stringResource(R.string.notice_system)) }
-            } else {
-                Text(stringResource(if (settings.connected) R.string.notice_active else R.string.notice_connecting),
-                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            }
-            HorizontalDivider()
-            NoticeToggle(R.string.notice_preview, settings.preview) { settings.preview = it }
-            Text(stringResource(R.string.notice_privacy), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HorizontalDivider()
-            NoticeType.entries.forEach { type ->
-                NoticeToggle(type.label, type in settings.categories) { checked ->
-                    settings.categories = if (checked) settings.categories + type else settings.categories - type
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NoticeToggle(label: Int, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(label), Modifier.weight(1f).padding(end = 12.dp))
-        Switch(checked, onCheckedChange = null)
-    }
+        },
+        openSettings = {
+            val action = if (manager.areNotificationsEnabled()) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+                else Settings.ACTION_APP_NOTIFICATION_SETTINGS
+            context.startActivity(Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, NOTICE_CHANNEL))
+        },
+        changePreview = { settings.preview = it },
+        changeCategory = { index, checked ->
+            val type = NoticeType.entries[index]
+            settings.categories = if (checked) settings.categories + type else settings.categories - type
+        },
+    )
 }
