@@ -14,6 +14,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.saurlax.a13ngo.ui.WorkspaceDropdown
+import com.saurlax.a13ngo.ui.WorkspaceMenuItem
 import com.saurlax.a13ngo.ui.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -97,8 +99,8 @@ private fun ResourcePage(api: WorkspaceApi, kind: String, addModel: () -> Unit, 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         if (!workspace) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(search, { search = it }, Modifier.weight(1f), singleLine = true, label = { Text(stringResource(Res.string.cr_search)) })
-                Button({ if (kind == "model") addModel() else editor = newResource(resourceKind) }, enabled = !busy) { Text(stringResource(Res.string.cr_add)) }
+                SettingsInput(search, { search = it }, stringResource(Res.string.cr_search), Modifier.weight(1f))
+                SettingsButton({ if (kind == "model") addModel() else editor = newResource(resourceKind) }, enabled = !busy) { Text(stringResource(Res.string.cr_add)) }
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -134,9 +136,9 @@ private fun ResourcePage(api: WorkspaceApi, kind: String, addModel: () -> Unit, 
                             Spacer(Modifier.weight(1f))
                             if (!workspace) Box {
                                 TextButton({ menu = true }, enabled = !busy) { Text(stringResource(Res.string.cr_more)) }
-                                DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem({ Text(stringResource(Res.string.cr_duplicate)) }, { menu = false; open(row, copy = true) })
-                                    DropdownMenuItem({ Text(stringResource(Res.string.cr_delete), color = MaterialTheme.colorScheme.error) },
+                                WorkspaceDropdown(menu, { menu = false }) {
+                                    WorkspaceMenuItem({ Text(stringResource(Res.string.cr_duplicate)) }, { menu = false; open(row, copy = true) })
+                                    WorkspaceMenuItem({ Text(stringResource(Res.string.cr_delete), color = MaterialTheme.colorScheme.error) },
                                         { menu = false; deleting = row }, enabled = row.writable && row.siblings == 1)
                                 }
                             }

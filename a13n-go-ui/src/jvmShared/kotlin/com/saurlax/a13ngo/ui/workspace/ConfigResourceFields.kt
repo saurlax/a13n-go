@@ -45,20 +45,9 @@ private fun ResourceDraft.number(path: String, label: StringResource, decimal: B
 
 @Composable
 private fun Choice(label: StringResource, current: String, options: List<String>, select: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
-            Text(stringResource(label), Modifier.weight(1f))
-            Text(current.ifEmpty { stringResource(Res.string.cr_inherit) })
-        }
-        DropdownMenu(open, { open = false }) {
-            options.forEach { option ->
-                DropdownMenuItem({ Text(option.ifEmpty { stringResource(Res.string.cr_inherit) }) }, {
-                    open = false
-                    if (option != current) select(option)
-                })
-            }
-        }
+    val inherit = stringResource(Res.string.cr_inherit)
+    SettingsSelect(stringResource(label), current.ifEmpty { inherit }, options.map { it.ifEmpty { inherit } }, true) {
+        if (options[it] != current) select(options[it])
     }
 }
 

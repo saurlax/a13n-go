@@ -72,9 +72,11 @@ internal fun SettingsScreen(state: WorkbenchState, keyboardSend: Boolean, onThre
                     Column((if (wide) Modifier.width(220.dp) else Modifier.fillMaxWidth())
                         .fillMaxHeight().background(colors.surfaceVariant)) {
                         WorkspaceHeader(leading = true) {
-                            ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back), !state.publishing, ::close)
-                            Text(stringResource(Res.string.nav_settings), Modifier.padding(start = 8.dp),
-                                style = MaterialTheme.typography.titleMedium)
+                            if (!wide) {
+                                ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back), !state.publishing, ::close)
+                                Text(stringResource(Res.string.nav_settings), Modifier.padding(start = 8.dp),
+                                    style = MaterialTheme.typography.titleSmall)
+                            }
                         }
                         Column(Modifier.verticalScroll(navigationScroll).padding(8.dp)) {
                             SettingsNavigation(wide, stack.firstOrNull()?.tool, mode, !state.publishing,
@@ -90,17 +92,16 @@ internal fun SettingsScreen(state: WorkbenchState, keyboardSend: Boolean, onThre
                 if (wide || !showNavigation) {
                     Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                         WorkspaceHeader(leading = !wide) {
-                            if (!wide || stack.size > 1 || mode != null) {
-                                ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back), !state.publishing, ::back)
-                            }
+                            val root = wide && stack.size <= 1 && mode == null
+                            ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back), !state.publishing,
+                                if (root) ::close else ::back)
                             val title = when (mode) {
                                 SetupMode.Realtime -> Res.string.live_model
                                 SetupMode.Model, SetupMode.Workspace -> Res.string.settings_models
                                 null -> page?.tool?.title ?: Res.string.settings_preferences
                             }
-                            Text(stringResource(title), Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(title), Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.titleSmall)
                         }
-                        HorizontalDivider()
                         Box(Modifier.widthIn(max = 760.dp).fillMaxSize()) {
                             when {
                                 mode != null -> NativeSetup(api, mode, onBusy = { state.publishing = it }) { id ->
@@ -138,9 +139,10 @@ private fun SettingsNavigation(
     wide: Boolean, current: WorkspaceTool?, setup: SetupMode?, enabled: Boolean,
     select: (WorkspaceTool?) -> Unit, realtime: () -> Unit,
 ) {
+    val desktop = LocalDesktopUi.current
     @Composable
     fun heading(label: StringResource) {
-        Text(stringResource(label), Modifier.padding(start = 8.dp, top = 14.dp, bottom = 6.dp),
+        Text(stringResource(label), Modifier.padding(start = 8.dp, top = 10.dp, bottom = 4.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
     }
     @Composable
@@ -152,10 +154,10 @@ private fun SettingsNavigation(
             .background(if (active) colors.primaryContainer else colors.surfaceVariant, RoundedCornerShape(8.dp))
             .rowAction(enabled && (!active || setup == SetupMode.Model)) {
                 if (addRealtime) realtime() else select(tool)
-            }.heightIn(min = if (wide) 30.dp else 48.dp).padding(horizontal = 8.dp),
+            }.heightIn(min = if (desktop) 30.dp else 48.dp).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ControlIcon(icon, size = if (wide) 16.dp else 18.dp)
-            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontSize = if (wide) 13.sp else 14.sp)
+            ControlIcon(icon, size = if (desktop) 16.dp else 18.dp)
+            Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontSize = if (desktop) 13.sp else 14.sp)
             if (!wide) ControlIcon(ChatControl.Right, colors.onSurfaceVariant)
         }
     }

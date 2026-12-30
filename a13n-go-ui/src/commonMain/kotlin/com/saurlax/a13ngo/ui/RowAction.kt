@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 // Apply before content padding so the state layer includes the row's insets.
@@ -22,6 +23,7 @@ internal fun Modifier.rowAction(
     enabled: Boolean = true,
     onClickLabel: String? = null,
     role: Role? = Role.Button,
+    radius: Dp = 8.dp,
     onClick: () -> Unit,
 ): Modifier {
     if (!enabled) return this
@@ -36,7 +38,7 @@ internal fun Modifier.rowAction(
         else -> 0f
     }
     val ink = MaterialTheme.colorScheme.onSurface
-    return clip(RoundedCornerShape(8.dp))
+    return clip(RoundedCornerShape(radius))
         .drawWithContent {
             drawContent()
             if (alpha > 0f) drawRect(ink.copy(alpha = alpha))

@@ -9,11 +9,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.saurlax.a13ngo.ui.LocalDesktopUi
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun <T> SetupSelect(label: String, items: List<T>, current: T, enabled: Boolean, name: (T) -> String, select: (T) -> Unit) {
+    if (LocalDesktopUi.current) {
+        SettingsSelect(label, name(current), items.map(name), enabled) { select(items[it]) }
+        return
+    }
     var expanded by remember { mutableStateOf(false) }
     OutlinedCard(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

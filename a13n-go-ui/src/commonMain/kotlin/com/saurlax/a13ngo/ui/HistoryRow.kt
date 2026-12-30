@@ -102,19 +102,17 @@ internal fun HistoryActions(
                 for (i in -1..1) drawCircle(color, 1.65.dp.toPx(), center + Offset(0f, i * 6.dp.toPx()))
             }
         }
-        DropdownMenu(
+        WorkspaceDropdown(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.widthIn(min = 186.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
             offset = DpOffset(0.dp, 2.dp),
         ) {
             @Composable
             fun item(action: HistoryAction, enabled: Boolean = true) {
                 val destructive = action == HistoryAction.Delete
                 val filled = (action == HistoryAction.Pin && row.pinned) || (action == HistoryAction.Star && row.starred)
-                DropdownMenuItem(
+                WorkspaceMenuItem(
                     text = {
                         Text(
                             stringResource(action.labelFor(row)),
@@ -122,7 +120,7 @@ internal fun HistoryActions(
                         )
                     },
                     leadingIcon = {
-                        HistoryGlyph(action, Modifier.size(19.dp), filled,
+                        HistoryGlyph(action, Modifier.size(if (LocalDesktopUi.current) 16.dp else 19.dp), filled,
                             if (destructive) MaterialTheme.colorScheme.error else LocalContentColor.current)
                     },
                     enabled = enabled,

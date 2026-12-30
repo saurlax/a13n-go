@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.ChatControl
 import com.saurlax.a13ngo.ui.ControlIcon
 import com.saurlax.a13ngo.ui.WorkspaceThread
+import com.saurlax.a13ngo.ui.LocalDesktopUi
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -102,27 +103,39 @@ internal fun WorkspaceSettings(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             versionIssue?.let { ChatIssueText(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
-            SettingsHeading(Res.string.settings_appearance)
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.selectableGroup()) {
-                    NativeAppearance.entries.forEach { option ->
-                        Row(
-                            Modifier.fillMaxWidth().selectable(option == appearance, enabled = option != appearance, role = Role.RadioButton) {
-                                onAppearanceChange(option)
-                            }.padding(horizontal = 16.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = option == appearance, onClick = null)
-                            Text(stringResource(option.label), style = MaterialTheme.typography.bodyLarge)
-                        }
+            if (LocalDesktopUi.current) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    val names = NativeAppearance.entries.map { stringResource(it.label) }
+                    SettingsSelect(stringResource(Res.string.settings_appearance), stringResource(appearance.label), names, true) {
+                        onAppearanceChange(NativeAppearance.entries[it])
                     }
                 }
-            }
+            } else AppearanceOptions(appearance, onAppearanceChange)
             sendPreference()
             SettingsHeading(Res.string.workspace_advanced)
             SettingsLink(Res.string.chat_open_web, openWeb)
             if (LocalWorkspaceHost.current.leave != null) TextButton(onClick = leave) { Text(stringResource(Res.string.chat_leave)) }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceOptions(appearance: NativeAppearance, onAppearanceChange: (NativeAppearance) -> Unit) {
+    SettingsHeading(Res.string.settings_appearance)
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.selectableGroup()) {
+            NativeAppearance.entries.forEach { option ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(option == appearance, enabled = option != appearance, role = Role.RadioButton) {
+                        onAppearanceChange(option)
+                    }.padding(horizontal = 16.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = option == appearance, onClick = null)
+                    Text(stringResource(option.label), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
         }
     }
 }

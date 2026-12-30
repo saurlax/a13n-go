@@ -91,7 +91,7 @@ internal fun ComposerSettings(state: WorkbenchState) {
             val width = with(density) { window.width.toDp() - 24.dp }
             val height = with(density) { window.height.toDp() * .65f }
             Surface(Modifier.width(if (compact) width else 312.dp).heightIn(max = minOf(height, 540.dp)),
-                shape = RoundedCornerShape(14.dp), shadowElevation = 8.dp, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                shape = RoundedCornerShape(if (LocalDesktopUi.current) 10.dp else 14.dp), shadowElevation = 8.dp, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.padding(5.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (page != Page.Root) ActionIcon(ChatControl.Back, stringResource(Res.string.mobile_back)) { page = Page.Root }
@@ -169,7 +169,7 @@ private fun Detail(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Setting(title: String, value: String, model: ChatChoice? = null, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().rowAction(enabled = LocalMenuEnabled.current, onClick = choose)
-        .padding(horizontal = 8.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        .padding(horizontal = 8.dp, vertical = if (LocalDesktopUi.current) 6.dp else 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.End),
@@ -184,7 +184,8 @@ private fun Setting(title: String, value: String, model: ChatChoice? = null, cho
 @Composable
 private fun Choice(title: String, selected: Boolean, detail: String? = null, model: ChatChoice? = null,
                    enabled: Boolean = true, choose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().rowAction(enabled = LocalMenuEnabled.current && enabled, onClick = choose).padding(9.dp),
+    Row(Modifier.fillMaxWidth().rowAction(enabled = LocalMenuEnabled.current && enabled, onClick = choose)
+        .padding(horizontal = 8.dp, vertical = if (LocalDesktopUi.current) 6.dp else 9.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (model != null) ChatModelIcon(model.description, model.name, 16.dp)
         Column(Modifier.weight(1f)) {

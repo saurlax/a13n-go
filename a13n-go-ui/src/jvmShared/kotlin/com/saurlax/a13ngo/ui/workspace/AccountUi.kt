@@ -75,7 +75,7 @@ internal fun NativeAccounts(api: WorkspaceApi) {
                 }
             }
         }
-        OutlinedButton(enabled = keys != null && !actions.busy, onClick = { editing = "" }) { Text(stringResource(Res.string.new_api_key)) }
+        SettingsButton(outlined = true, enabled = keys != null && !actions.busy, onClick = { editing = "" }) { Text(stringResource(Res.string.new_api_key)) }
         HorizontalDivider()
         Text(stringResource(Res.string.account_native_subscriptions), style = MaterialTheme.typography.titleMedium)
         val provider = selected ?: providers.firstOrNull()
@@ -218,7 +218,7 @@ internal fun ProviderAccount(api: WorkspaceApi, provider: AccountProvider, onRea
         if (ready && !provider.managed) TextButton(enabled = !actions.busy, onClick = { logout = "" }) {
             Text(stringResource(Res.string.account_native_logout))
         }
-        if (method.isNotEmpty()) OutlinedButton(enabled = !actions.busy, onClick = { start(null) }) {
+        if (method.isNotEmpty()) SettingsButton(outlined = true, enabled = !actions.busy, onClick = { start(null) }) {
             Text(stringResource(if (provider.managed) Res.string.account_native_sign_in else Res.string.account_native_login))
         }
     }

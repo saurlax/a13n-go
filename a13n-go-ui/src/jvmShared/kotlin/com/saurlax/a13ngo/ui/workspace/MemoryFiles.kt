@@ -49,13 +49,12 @@ internal fun NativeMemory(api: WorkspaceApi) {
         LaunchedEffect(files) { files.load() }
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton({ choosing = true }, Modifier.weight(1f)) {
+                SettingsButton({ choosing = true }, Modifier.weight(1f), outlined = true) {
                     Text(project?.label ?: global, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton({ scope.launch { files.refresh() } }, enabled = !files.busy) { Text(stringResource(Res.string.share_refresh)) }
             }
-            OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text(stringResource(Res.string.memory_search)) })
+            SettingsInput(search, { search = it }, stringResource(Res.string.memory_search), Modifier.fillMaxWidth().padding(top = 6.dp))
             Text(stringResource(Res.string.memory_read_only), Modifier.padding(vertical = 12.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             when {

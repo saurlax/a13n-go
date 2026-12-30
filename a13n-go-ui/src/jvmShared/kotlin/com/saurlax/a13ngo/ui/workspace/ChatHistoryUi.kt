@@ -11,10 +11,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import com.saurlax.a13ngo.ui.ChatControl
+import com.saurlax.a13ngo.ui.ControlIcon
+import com.saurlax.a13ngo.ui.LocalDesktopUi
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.saurlax.a13ngo.ui.HistoryStatus
 import com.saurlax.a13ngo.ui.HistoryThread
+import com.saurlax.a13ngo.ui.WorkspaceDropdown
+import com.saurlax.a13ngo.ui.WorkspaceMenuItem
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -105,12 +108,16 @@ internal fun HistoryDisplayMenu(
             ) {
                 Text("•••", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
-            DropdownMenu(expanded = showing, onDismissRequest = { showing = false }) {
+            WorkspaceDropdown(expanded = showing, onDismissRequest = { showing = false }) {
+                val desktop = LocalDesktopUi.current
                 HistoryMenuLabel(Res.string.chat_history_group_by)
                 HistoryGrouping.entries.forEach { mode ->
-                    DropdownMenuItem(
+                    WorkspaceMenuItem(
                         text = { Text(stringResource(mode.option)) },
-                        leadingIcon = { RadioButton(selected = mode == grouping, onClick = null) },
+                        leadingIcon = {
+                            if (!desktop) RadioButton(selected = mode == grouping, onClick = null)
+                            else Box(Modifier.size(16.dp)) { if (mode == grouping) ControlIcon(ChatControl.Check) }
+                        },
                         modifier = Modifier.semantics { selected = mode == grouping },
                         onClick = {
                             groupBy(mode)
@@ -122,10 +129,13 @@ internal fun HistoryDisplayMenu(
                 HistoryMenuLabel(Res.string.chat_history_show)
                 HistoryField.entries.forEach { field ->
                     val enabled = field in metadata
-                    DropdownMenuItem(
+                    WorkspaceMenuItem(
                         text = { Text(stringResource(field.label)) },
                         leadingIcon = { HistoryFieldIcon(field) },
-                        trailingIcon = { Checkbox(checked = enabled, onCheckedChange = null) },
+                        trailingIcon = {
+                            if (!desktop) Checkbox(checked = enabled, onCheckedChange = null)
+                            else if (enabled) ControlIcon(ChatControl.Check)
+                        },
                         modifier = Modifier.semantics { toggleableState = ToggleableState(enabled) },
                         onClick = { toggleField(field) },
                     )

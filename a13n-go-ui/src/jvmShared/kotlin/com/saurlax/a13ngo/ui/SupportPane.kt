@@ -91,7 +91,6 @@ internal actual fun SupportPane(state: WorkbenchState, overlay: Boolean) {
                 ActionIcon(ChatControl.Plus, stringResource(Res.string.side_new), click = model::add)
                 ActionIcon(ChatControl.Support, stringResource(Res.string.support_close)) { state.supportOpen = false }
             }
-            HorizontalDivider()
             key(active) {
                 when (val view = active.view) {
                     null -> PaneData(centered = true, load = {

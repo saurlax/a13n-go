@@ -27,7 +27,7 @@ internal fun NativeExtensions(api: WorkspaceApi, section: String, configure: () 
                 Spacer(Modifier.weight(0.1f))
                 TextButton(actions::refresh, enabled = !actions.busy) { Text(stringResource(Res.string.ext_refresh)) }
             }
-            if (actions.busy) LinearProgressIndicator(Modifier.fillMaxWidth()) else HorizontalDivider()
+            if (actions.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             actions.issue?.let { ChatIssueText(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             when (section) {
                 "skills" -> ExtensionSkills(api, actions)
@@ -92,16 +92,5 @@ internal fun ExtensionTitle(text: String) {
 
 @Composable
 internal fun ExtensionChoice(label: String, choices: List<String>, enabled: Boolean, choose: (Int) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ expanded = true }, Modifier.fillMaxWidth(), enabled = enabled && choices.isNotEmpty()) {
-            Text(label, Modifier.weight(1f))
-            Text("▾")
-        }
-        DropdownMenu(expanded, { expanded = false }) {
-            choices.forEachIndexed { index, name ->
-                DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; choose(index) })
-            }
-        }
-    }
+    SettingsSelect(null, label, choices, enabled, choose)
 }

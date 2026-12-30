@@ -116,7 +116,7 @@ private fun Metric(
             Text(value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false },
-            modifier = Modifier.width(338.dp).heightIn(max = 480.dp), shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.width(338.dp).heightIn(max = 480.dp), shape = RoundedCornerShape(if (LocalDesktopUi.current) 10.dp else 16.dp),
             containerColor = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

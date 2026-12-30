@@ -4,9 +4,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
+
+internal val LocalDesktopUi = staticCompositionLocalOf { false }
 
 private val a13nLightColors = lightColorScheme(
     primary = Color(0xFF16171A), onPrimary = Color.White, primaryContainer = Color(0xFFF0F0F2), onPrimaryContainer = Color(0xFF16171A),

@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.saurlax.a13ngo.ui.LocalDesktopUi
 import com.saurlax.a13ngo.ui.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -20,6 +21,7 @@ private enum class RuntimeAction(val path: String, val label: StringResource) {
     Stop("stop", Res.string.ext_stop),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExtensionEnvironments(api: WorkspaceApi, actions: ExtensionActions) {
     var runtime by remember { mutableStateOf<JSONObject?>(null) }
@@ -44,6 +46,8 @@ internal fun ExtensionEnvironments(api: WorkspaceApi, actions: ExtensionActions)
             if (profiles.none { it.getString("profile_id") == profileId }) profileId = profiles.firstOrNull()?.getString("profile_id")
         }
     }
+    val desktop = LocalDesktopUi.current
+    val actionSize = if (desktop) Modifier else Modifier.fillMaxWidth()
     val status = runtime
     val profile = profiles.find { it.getString("profile_id") == profileId }
     val preparing = status?.optBoolean("preparing") == true
@@ -59,11 +63,11 @@ internal fun ExtensionEnvironments(api: WorkspaceApi, actions: ExtensionActions)
             if (profile.getBoolean("release_owned")) {
                 val id = profile.getString("profile_id")
                 val permitted = id != "environment-desktop" || status?.getBoolean("computer_use_allowed") == true
-                OutlinedTextField(project, { project = it; preflight = null }, Modifier.fillMaxWidth(),
-                    enabled = !actions.busy, singleLine = true, label = { Text(stringResource(Res.string.ext_project)) })
+                SettingsInput(project, { project = it; preflight = null }, stringResource(Res.string.ext_project),
+                    Modifier.fillMaxWidth(), enabled = !actions.busy)
                 val title = stringResource(Res.string.ext_run_check)
                 val warning = stringResource(Res.string.ext_preflight_message, profile.getString("name"), project.ifBlank { stringResource(Res.string.ext_staging) })
-                Button({
+                SettingsButton({
                     actions.confirmation = ExtensionConfirmation(title, warning) {
                         preflight = null
                         val request = JSONObject().put("profile_id", id)
@@ -71,7 +75,7 @@ internal fun ExtensionEnvironments(api: WorkspaceApi, actions: ExtensionActions)
                         preflight = JSONObject(api.extensionPost("/api/environments/preflight", request))
                         refreshRuntime()
                     }
-                }, Modifier.fillMaxWidth().padding(top = 6.dp), enabled = enabled && permitted && project.length <= 4096) { Text(title) }
+                }, actionSize.padding(top = 6.dp), enabled = enabled && permitted && project.length <= 4096) { Text(title) }
                 if (!permitted) ExtensionNote(stringResource(Res.string.ext_desktop_disabled))
                 preflight?.let { Readiness(it) }
             } else ExtensionNote(stringResource(Res.string.ext_custom))
@@ -96,30 +100,33 @@ internal fun ExtensionEnvironments(api: WorkspaceApi, actions: ExtensionActions)
                 }
                 status.extensionText("error").takeIf { it.isNotBlank() }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 result?.let { Readiness(it) }
-                for (action in RuntimeAction.entries) {
-                    if (action == RuntimeAction.Reinstall && !managed) continue
-                    if (action == RuntimeAction.Desktop && !status.getBoolean("computer_use_allowed")) continue
-                    if (action == RuntimeAction.Stop && running == 0) continue
-                    val title = stringResource(action.label)
-                    val warning = stringResource(when (action) {
-                        RuntimeAction.Desktop -> Res.string.ext_desktop_warning
-                        RuntimeAction.Start -> Res.string.ext_start_warning
-                        else -> Res.string.ext_stop_warning
-                    }, status.getString("host"))
-                    OutlinedButton({
-                        actions.confirmation = ExtensionConfirmation(title, warning) {
-                            result = null
-                            preflight = null
-                            val body = when (action) {
-                                RuntimeAction.Start, RuntimeAction.Desktop -> JSONObject().put("computer_use", action == RuntimeAction.Desktop)
-                                else -> JSONObject().put("confirm", true)
+                FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (action in RuntimeAction.entries) {
+                        if (action == RuntimeAction.Reinstall && !managed) continue
+                        if (action == RuntimeAction.Desktop && !status.getBoolean("computer_use_allowed")) continue
+                        if (action == RuntimeAction.Stop && running == 0) continue
+                        val title = stringResource(action.label)
+                        val warning = stringResource(when (action) {
+                            RuntimeAction.Desktop -> Res.string.ext_desktop_warning
+                            RuntimeAction.Start -> Res.string.ext_start_warning
+                            else -> Res.string.ext_stop_warning
+                        }, status.getString("host"))
+                        SettingsButton({
+                            actions.confirmation = ExtensionConfirmation(title, warning) {
+                                result = null
+                                preflight = null
+                                val body = when (action) {
+                                    RuntimeAction.Start, RuntimeAction.Desktop -> JSONObject().put("computer_use", action == RuntimeAction.Desktop)
+                                    else -> JSONObject().put("confirm", true)
+                                }
+                                val response = api.extensionPost("/api/envd/${action.path}", body)
+                                if (action != RuntimeAction.Stop) result = JSONObject(response)
+                                refreshRuntime()
                             }
-                            val response = api.extensionPost("/api/envd/${action.path}", body)
-                            if (action != RuntimeAction.Stop) result = JSONObject(response)
-                            refreshRuntime()
+                        }, actionSize, enabled = enabled, outlined = true) {
+                            if (action == RuntimeAction.Stop) Text(title, color = MaterialTheme.colorScheme.error) else Text(title)
                         }
-                    }, Modifier.fillMaxWidth(), enabled = enabled) {
-                        if (action == RuntimeAction.Stop) Text(title, color = MaterialTheme.colorScheme.error) else Text(title)
                     }
                 }
             }

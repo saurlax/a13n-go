@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +29,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.saurlax.a13ngo.ui.WorkspaceDropdown
+import com.saurlax.a13ngo.ui.WorkspaceMenuItem
 import com.saurlax.a13ngo.ui.resources.*
 import java.time.Instant
 import java.time.format.DateTimeParseException
@@ -115,9 +115,9 @@ private fun HistoryLinkChip(links: List<HistoryLink>) {
             if (links.size == 1) openLink(first) else expanded = true
         }.padding(horizontal = 6.dp, vertical = 4.dp))
         if (links.size > 1) {
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            WorkspaceDropdown(expanded = expanded, onDismissRequest = { expanded = false }) {
                 links.forEach { link ->
-                    DropdownMenuItem(
+                    WorkspaceMenuItem(
                         text = { Text(listOfNotNull(link.label, link.title).joinToString(" "), maxLines = 2) },
                         onClick = {
                             expanded = false

@@ -55,7 +55,7 @@ enum class ChatControl(data: String) {
 }
 
 @Composable
-fun ControlIcon(icon: ChatControl, tint: Color = LocalContentColor.current, size: androidx.compose.ui.unit.Dp = 18.dp) {
+fun ControlIcon(icon: ChatControl, tint: Color = LocalContentColor.current, size: androidx.compose.ui.unit.Dp = if (LocalDesktopUi.current) 16.dp else 18.dp) {
     Canvas(Modifier.size(size)) {
         scale(this.size.width / 24, pivot = Offset.Zero) {
             drawPath(icon.path, tint, style = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -72,7 +72,7 @@ internal fun PanelButton(label: String, onClick: () -> Unit) {
 
 @Composable
 fun ActionIcon(icon: ChatControl, label: String, enabled: Boolean = true, click: () -> Unit) {
-    IconButton(click, Modifier.size(34.dp).semantics { contentDescription = label }, enabled = enabled) {
+    IconButton(click, Modifier.size(if (LocalDesktopUi.current) 30.dp else 34.dp).semantics { contentDescription = label }, enabled = enabled) {
         ControlIcon(icon)
     }
 }

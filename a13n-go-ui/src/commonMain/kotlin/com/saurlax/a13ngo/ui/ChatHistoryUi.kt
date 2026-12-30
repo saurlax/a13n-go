@@ -97,14 +97,13 @@ private fun WorkspaceMenu(state: WorkbenchState, label: String) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             ControlIcon(ChatControl.Down, size = 16.dp)
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.width(240.dp),
-            shape = RoundedCornerShape(12.dp), containerColor = MaterialTheme.colorScheme.surface) {
-            DropdownMenuItem(text = { Text(stringResource(Res.string.nav_settings)) },
+        WorkspaceDropdown(expanded, onDismissRequest = { expanded = false }, modifier = Modifier.width(if (LocalDesktopUi.current) 204.dp else 240.dp)) {
+            WorkspaceMenuItem(text = { Text(stringResource(Res.string.nav_settings)) },
                 leadingIcon = { ControlIcon(ChatControl.Settings) }, onClick = {
                     expanded = false
                     state.panel = Panel.Settings
                 })
-            DropdownMenuItem(text = { Text(stringResource(Res.string.nav_archive)) },
+            WorkspaceMenuItem(text = { Text(stringResource(Res.string.nav_archive)) },
                 leadingIcon = { ControlIcon(ChatControl.Archive) }, enabled = !state.writing, onClick = {
                     expanded = false
                     state.panel = Panel.Archive
